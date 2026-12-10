@@ -1017,4 +1017,35 @@ for needle in 'planning` / `design` / `task` / `acceptance`' 'not-accepted' \
 done
 echo "4-stage + delivery-operation guard ok"
 
+echo "--- 下一步引导 guard (2026-12-10: 每个阶段都给人具体的下一步) ---"
+# 卡片与状态栏都读同一套派生命题：首个未处理阶段 + 它的运行态 → 具体动作。
+if ! grep -qF 'func wsNextStep(runState:' "$SRC2/WorkstreamsUI.swift" \
+   || ! grep -qF 'enum WSNextStep' "$SRC2/WorkstreamsUI.swift" \
+   || ! grep -qF 'var nextStep: WSNextStep' "$SRC2/WorkstreamsUI.swift"; then
+  echo "FAIL: WorkstreamsUI.swift is missing the derived next-step model" >&2
+  exit 1
+fi
+if ! grep -qF 'workstreams.next.label' "$MAIN"; then
+  echo "FAIL: main.swift is missing the workstreams.next.label L10n key" >&2
+  exit 1
+fi
+for key in workstreams.next.split workstreams.next.confirm workstreams.next.blocked \
+           workstreams.next.running workstreams.next.done; do
+  if ! grep -qF "$key" "$MAIN" || ! grep -qF "$key" "$SRC2/WorkstreamsUI.swift"; then
+    echo "FAIL: the next-step key $key is missing from main.swift or WorkstreamsUI.swift" >&2
+    exit 1
+  fi
+done
+if ! grep -qF 'model.nextStepKey' "$PANEL" \
+   || ! grep -qF 'workstreams.next.label' "$PANEL"; then
+  echo "FAIL: the primary card must render the next-step guidance line" >&2
+  exit 1
+fi
+if ! grep -qF 'func nextStepText(' "$PANEL" \
+   || [ "$(grep -c 'nextStepText(' "$PANEL")" -lt 3 ]; then
+  echo "FAIL: the panel must echo the next step after confirm / start" >&2
+  exit 1
+fi
+echo "next-step guidance guard ok"
+
 echo "workstreams-panel tests passed"

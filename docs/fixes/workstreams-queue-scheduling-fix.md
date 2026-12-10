@@ -69,6 +69,7 @@
 | 3 | 持久 `lastBoardSignature`（每拍与上次渲染比），签名补 `error / report / startedAt / finishedAt`；`render()` 写入签名 | `WorkstreamsPanel.swift` |
 | 4 | 汇总规则改为：**四阶段全 done 或验收已确认**才算完成；部分确认 = 进行中 | `WorkstreamsRunState.swift` |
 | 5 | 汇总粒度改为**每条任务完成即回报**；该事项全部任务结束再发一条「事项完成」（去重、重跑会再发）；主页会话优先绑定、否则回落到人正在看的会话；面板「启动事项」时把当前会话记成主场会话 | `WorkstreamsSummary.swift`、`WorkstreamsRunner.swift`、`WorkstreamsPanel.swift`、`main.swift` |
+| 6 | 事项主卡常显**「下一步：…」具体引导**：首个未处理阶段 + 运行态 → 拆分 / 确认 / 处理失败任务 / 启动事项 / 交付；阶段确认与启动后状态栏回显同一句 | `WorkstreamsUI.swift`、`WorkstreamsPanel.swift`、`main.swift`（L10n） |
 
 「阶段完成 → 人工确认」**仍然是人工门**（R10），没有改：确认后事项读成「进行中」、目标阶段
 是「未开始」，卡片仍然展开，「拆分任务」指向首个未处理阶段。绑定主场会话后，确认还会把下一
@@ -76,8 +77,10 @@
 
 ## 验证
 
-- `tests/workstreams-panel/run.sh`：model 110 / API 299 / UI **195** / runner **205** /
+- `tests/workstreams-panel/run.sh`：model 110 / API 299 / UI **207** / runner **205** /
   prompt 185 / delivery 148 / stage-gate 88，全绿。
+- 新增 UI 用例：`next step guidance: the card names the exact stage + action`（拆分 / 运行中 /
+  待确认 / 阻塞 / 已完成 五档都有具体下一步）。
 - 新增 runner 用例：`concurrent queues: independent workstreams run at the same time`、
   `stage-level end pauses only its own queue; other queues keep running`、
   `home summary: every finished task reports, all done reports once`。
