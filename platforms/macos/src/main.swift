@@ -3052,6 +3052,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         workstreamsPanel.onRequestHide = { [weak self] in self?.setRightPanel(.none) }
         workstreamsPanel.workspaceProvider = { [weak self] in self?.activeWorkspacePath() }
         workstreamsPanel.serverPortProvider = { [weak self] in self?.server.port ?? 3080 }
+        // 事项汇总的兜底会话：人正在看的这条对话（任务完成 / 事项完成要回到会话里）。
+        workstreamsPanel.activeSessionProvider = { [weak self] in self?.activeSessionId }
         // 聚焦通道（A11 / D6）：/api/workstreams/* 带 focus 时把右栏切到事项面板。
         workstreamsPanel.onFocus = { [weak self] _ in self?.setRightPanel(.workstreams) }
         // 「拆分任务」(design §6 / UX): the panel resolves the first unprocessed

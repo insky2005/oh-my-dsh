@@ -715,6 +715,11 @@ final class WorkstreamsPanelController: NSObject {
     var onRequestHide: (() -> Void)?
     /// The workspace the shell currently considers active (ProjectDirectory).
     var workspaceProvider: (() -> String?)?
+    /// The conversation the user is looking at (dsh web's active session), supplied
+    /// by main.swift. Used as the事项 home session when the card has no binding yet,
+    /// so task / workstream summaries have somewhere to go (用户 2026-12-10：任务完成
+    /// 不反馈到会话).
+    var activeSessionProvider: (() -> String?)?
     /// Open a workstream card in the file panel.
     var onOpenCard: ((String) -> Void)?
     /// The focus channel (design A11 / D6): bring the workstreams panel forward
@@ -786,6 +791,9 @@ final class WorkstreamsPanelController: NSObject {
     private var reconciledWorkspaces: Set<String> = []
     /// Drives every runner: start the next queued task, advance the running one.
     private var stepTimer: Timer?
+    /// The board fingerprint of the last render. The 3s tick compares against this,
+    /// so state changes applied by async completions (between ticks) are noticed.
+    private var lastBoardSignature = ""
 
     override init() {
         super.init()
@@ -889,6 +897,7 @@ final class WorkstreamsPanelController: NSObject {
         board = WSBoardModel.build(snapshot: snapshot, filter: selectedFilter,
                                    gates: stageGates(for: snapshot, workspace: workspace),
                                    board: wsBoard)
+        lastBoardSignature = boardSignature(wsBoard)
         for sub in list.arrangedSubviews { sub.removeFromSuperview() }
         var focusedCard: WSPrimaryCardView?
         for model in board.cards {
@@ -1022,22 +1031,34 @@ final class WorkstreamsPanelController: NSObject {
         guard !runners.isEmpty else { return }
         let visible = currentWorkspace
         let currentWasBusy = currentRunner?.isBusy ?? false
-        let all = runners
-        for (path, runner) in all {
-            let before = boardSignature(runner.board)
+        for (_, runner) in runners {
             _ = runner.step()
-            if path == visible && boardSignature(runner.board) != before {
-                reload()
-            }
+        }
+        // Compare with the signature the LAST RENDER used, not with a snapshot taken
+        // right before step(). The state transitions happen in async completion
+        // callbacks between ticks (markRunning / markDone / markFailed), so a
+        // before/after comparison inside one tick never sees them — the panel used
+        // to freeze mid-run and keep showing the last rendered task (用户 2026-12-10：
+        // 任务完成状态不刷新). The tasks panel does exactly this (persistent
+        // boardSignature in IssueRunnerPanel).
+        if let runner = runners[visible], boardSignature(runner.board) != lastBoardSignature {
+            reload()
         }
         let busy = currentRunner?.isBusy ?? false
         if busy != currentWasBusy { onRunStateChanged?(busy) }
     }
 
     /// Cheap fingerprint of everything the cards render, so the 3s timer does not
-    /// rebuild the list while nothing is moving.
+    /// rebuild the list while nothing is moving. Includes the fields a finished /
+    /// failed task changes (error / report / timestamps): the card shows them, so a
+    /// change there must redraw too.
     private func boardSignature(_ board: WSBoard) -> String {
-        let tasks = board.tasks.map { $0.id + ":" + $0.state.rawValue + ":" + ($0.sessionId ?? "") }
+        let tasks = board.tasks.map {
+            $0.id + ":" + $0.state.rawValue + ":" + ($0.sessionId ?? "")
+                + ":" + ($0.error ?? "") + ":" + ($0.report ?? "")
+                + ":" + ($0.startedAt.map { String($0.timeIntervalSince1970) } ?? "-")
+                + ":" + ($0.finishedAt.map { String($0.timeIntervalSince1970) } ?? "-")
+        }
         let queues = board.queues.map { $0.id + ":" + $0.state.rawValue + ":" + String($0.taskIds.count) }
         return (tasks + queues).joined(separator: "|")
     }
@@ -1084,14 +1105,22 @@ final class WorkstreamsPanelController: NSObject {
         return WSSummaryFacts(pr: pr, commit: commit)
     }
 
-    /// 把汇总发进事项的主场会话。**无绑定会话 = 不发**（不凭空起会话，也不回退
-    /// 当前会话）；发送在后台线程（dsh RPC 阻塞），失败只记日志。
+    /// 把汇总发进事项的主场会话。优先用卡片绑定；还没有绑定（例如事项从面板启动、
+    /// 从没走过带 session 的写路由）时回落到人正在看的会话——否则任务完成 / 事项
+    /// 完成就永远没有反馈（用户 2026-12-10）。两者都没有才不发。发送在后台线程
+    /// （dsh RPC 阻塞），失败只记日志。
     private func sendSummary(_ summary: WSSummary, workspace: String) {
-        guard let sessionID = WorkstreamsSummary.homeSession(
-            for: summary.workstreamID, in: WSStore.loadLocal(workspace)) else {
+        let bound = WorkstreamsSummary.homeSession(
+            for: summary.workstreamID, in: WSStore.loadLocal(workspace))
+        let fallback = activeSessionProvider?()?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let sessionID = bound ?? ((fallback?.isEmpty ?? true) ? nil : fallback) else {
             AppLog.shared.log("workstreams: summary for " + summary.workstreamID
                               + " not sent — no home session")
             return
+        }
+        if bound == nil {
+            AppLog.shared.log("workstreams: summary for " + summary.workstreamID
+                              + " falls back to the active session " + sessionID)
         }
         let port = serverPortProvider?() ?? 3080
         let text = summary.text
@@ -1138,6 +1167,11 @@ final class WorkstreamsPanelController: NSObject {
         guard runner.startWorkstream(card) else {
             setStatus(L10n.tr("workstreams.start.noQueue"), isError: true)
             return
+        }
+        // 从面板启动 = 人正在这条对话里推进它：把当前会话记成主场会话，runner 的
+        // 任务 / 事项汇总才有地方可回（用户 2026-12-10）。
+        if let session = activeSessionProvider?() {
+            WSStore.rememberWorkstreamSession(workspace, id: cardID, session: session)
         }
         setStatus(L10n.tr("workstreams.start.started"), isError: false)
         reload()

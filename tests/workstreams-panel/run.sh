@@ -908,14 +908,15 @@ fi
 echo "创建任务抽屉 guard ok"
 
 
-echo "--- home summary guard (任务会话 → 主场会话：阶段批量 + 例外即时) ---"
+echo "--- home summary guard (任务会话 → 主场会话：任务完成 / 事项完成 / 例外即时) ---"
 SUMMARY="$SRC2/WorkstreamsSummary.swift"
 if [ ! -f "$SUMMARY" ]; then
   echo "FAIL: WorkstreamsSummary.swift is missing" >&2
   exit 1
 fi
 for sym in 'struct WSSummary' 'enum WSSummaryKind' 'struct WSSummaryFacts' \
-           'struct WSSummaryTask' 'func stageKey(' 'func homeSession(' 'func stageFinished('; do
+           'struct WSSummaryTask' 'func workstreamKey(' 'func homeSession(' 'func stageFinished(' \
+           'func tasks(forWorkstream workstream: String)'; do
   if ! grep -qF "$sym" "$SUMMARY"; then
     echo "FAIL: WorkstreamsSummary.swift is missing $sym" >&2
     exit 1
@@ -928,10 +929,11 @@ for needle in '状态：' '汇报：' 'PR：' '提交：' '不代表人已确认
     exit 1
   fi
 done
-# runner：applyFinish 之后触发；例外即时 + 阶段批量去重；失败路径一律走 applyFinish。
+# runner：applyFinish 之后触发；任务完成逐条 + 事项完成去重；失败路径一律走 applyFinish。
 RUNNER="$SRC2/WorkstreamsRunner.swift"
-for needle in 'summaryFacts:' 'onSummary:' 'summarizedStages' \
-              'emitSummary(taskID: taskID, outcome: outcome)' 'stageFinished(forWorkstream:'; do
+for needle in 'summaryFacts:' 'onSummary:' 'summarizedWorkstreams' \
+              'emitSummary(taskID: taskID, outcome: outcome)' \
+              'WSSummary(kind: .task' 'WSSummary(kind: .workstream'; do
   if ! grep -qF "$needle" "$RUNNER"; then
     echo "FAIL: WorkstreamsRunner.swift is missing $needle" >&2
     exit 1
@@ -957,11 +959,12 @@ if ! grep -A18 'private func sendSummary(' "$PANEL" | grep -qF 'WorkstreamsSumma
   echo "FAIL: sendSummary must resolve the home session before sending (no binding = no send)" >&2
   exit 1
 fi
-# 测试覆盖触发时机与文案（阶段批量 / 例外 / 无绑定）。
-for needle in 'home summary: stage batch once, exceptions immediate' \
+# 测试覆盖触发时机与文案（任务完成 / 事项完成 / 例外 / 无绑定）。
+for needle in 'home summary: every finished task reports, all done reports once' \
               'home summary: a failed task summarizes immediately (exception)' \
               'home summary: needsReview summarizes immediately (exception)' \
               'home session lookup: no binding = do not send' \
+              'home summary: only workstream tasks are summarized; a rerun reports again' \
               'text carries the PR fact' 'text carries the commit fact'; do
   if ! grep -qF "$needle" runner-tests.swift; then
     echo "FAIL: runner-tests.swift is missing the summary coverage: $needle" >&2

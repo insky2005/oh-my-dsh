@@ -525,6 +525,16 @@ eq(WSRunState.workstream([.inProgress, .blocked], history: [acceptanceConfirm]),
    "a confirmed terminal acceptance is done")
 eq(WSRunState.acceptanceConfirmed([acceptanceConfirm]), true, "acceptance confirmed")
 eq(WSRunState.acceptanceConfirmed([rejectEntry]), false, "a reject is not an acceptance confirmation")
+// 用户 2026-12-10：确认规划后卡片停在「设计」、设计还没有任务时，事项不能读成完成。
+let planningConfirm = WSStageHistoryEntry(date: "2026-10-10", action: .confirm, stage: .planning,
+                                          target: nil, reason: nil)
+eq(WSRunState.workstream([.done, .notStarted, .notStarted, .notStarted]),
+   .inProgress, "a partly confirmed workstream is in progress, not done")
+eq(WSRunState.workstream([.done, .notStarted, .notStarted, .notStarted],
+                         history: [planningConfirm]), .inProgress,
+   "confirming 规划 alone does not roll the workstream up to done")
+eq(WSRunState.workstream([.done, .done, .done, .done]), .done,
+   "all four stages done is done")
 
 section("run state on the card model")
 var runBoard = WSBoard()
