@@ -716,6 +716,21 @@ for key in workstreams.split workstreams.split.started workstreams.split.continu
     exit 1
   fi
 done
+# 绑定必须扛得住 runner 的整份落盘（2026-12-10：第二次拆分莫名其妙新建会话）。
+if ! grep -qF 'disk.workstreamSessions' "$SRC2/WorkstreamsQueues.swift"; then
+  echo "FAIL: WSStore.save must merge the on-disk workstreamSessions (runner must not clobber bindings)" >&2
+  exit 1
+fi
+# 无绑定时应优先复用当前会话，而不是先新建。
+if ! grep -qF 'func sessionMatchesWorkspace' "$MAIN" \
+   || ! grep -qF 'sessionMatchesWorkspace(current, workspace: workspace, port: port)' "$MAIN"; then
+  echo "FAIL: the split flow must try the current session (same workspace) before creating one" >&2
+  exit 1
+fi
+if ! grep -qF 'an out-of-band binding survives the runner' runner-tests.swift; then
+  echo "FAIL: the binding-durability regression test is missing" >&2
+  exit 1
+fi
 echo "workstream session binding / split guard ok"
 
 echo "--- 拆分任务 guard (UX: main-card button targets the first unprocessed stage) ---"

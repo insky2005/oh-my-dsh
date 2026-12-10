@@ -9,6 +9,8 @@ All notable changes to this project are documented in this file. Format follows
 
 ### Fixed
 
+- **事项面板：同一事项的「拆分任务」不再莫名其妙新建会话（2026-12-10）**：根因是 `.dsh/workstreams/local.json` 有**盘外写者**（需求池确认拆解继承绑定、面板「拆分任务」/「启动事项」），而 runner 用启动时加载的**旧 board 整份落盘**，把这些 `workstreamSessions` 绑定覆盖掉——表现就是同一事项第一次拆分复用会话、第二次因为没有绑定而新建会话（日志里还能看到 `advanced to ... with no bound session`）。修复：① `WSStore.save` 落盘 local.json 时**以磁盘上的 `workstreamSessions` 为准合并**，runner 不再冲掉绑定；② 「拆分任务」的目标会话顺序改为 **活着的绑定会话 → 当前会话（同工作区，按 cwd 校验）→ 新建会话**，不再「先新建、当前会话只作创建失败后的兜底」。回归：`tests/workstreams-panel` runner **205 → 208**，新增「盘外绑定扛得住 runner 落盘」用例；源码守卫补「merge + 当前会话优先 + 回归用例存在」。记录在 `docs/fixes/workstreams-queue-scheduling-fix.md`。
+
 - **事项面板：多队列并行 + 阶段收尾不再暂停别人的队列 + 状态实时刷新 + 部分确认不再误判完成 + 任务完成回报会话（2026-12-10）**：① 队列内串行、**跨队列并行**——`WSBoard.startableTaskIDs` 每条 active 队列各给一条候选，runner 由单相位机改为多任务相位机（`actives / starting / finishing`），无依赖事项可同时推进；② 阶段级启动记住 `stageRunQueueID`，收尾**只暂停本次启动的队列**（此前用 `activeQueue()` 现猜，2026-12-09 日志实证：WS-000002 的规划阶段跑完却暂停了 WS-000001 的队列），阶段过滤也只作用于该队列、阶段任务还在跑时不做收尾；③ 面板刷新改用**持久签名**（每拍与上次渲染比，与任务面板一致），签名补 `error / report / startedAt / finishedAt`，异步完成的状态迁移不再漏刷；④ 事项状态汇总改为「四阶段全完成或验收已确认才算完成」，只确认规划后读「进行中」、卡片仍展开、「拆分任务」指向下一阶段；⑤ 汇总改为**每条任务完成即回主场会话** + 事项全部完成再发一条「事项完成」（去重、重跑会再发），无绑定会话时回落到人正在看的会话，面板「启动事项」会把当前会话记成主场会话；⑥ 事项主卡常显**「下一步：…」具体引导**（首个未处理阶段 + 其运行态 → 拆分 / 确认 / 处理失败任务 / 启动事项 / 交付），阶段确认与启动后状态栏回显同一句，解决「确认完不知道下一步」。人工确认门（R10）不变。记录 `docs/fixes/workstreams-queue-scheduling-fix.md`；`tests/workstreams-panel` UI 192 → **207**、runner 181 → **205**，新增「并发队列」「阶段收尾只暂停自己的队列」「逐任务 + 事项完成汇总」「下一步引导」用例。
 
 - 暂无其他（v1.19.0 已发布；开发线已推进到 1.20.0）。

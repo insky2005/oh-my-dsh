@@ -509,6 +509,31 @@ do {
     try? FileManager.default.removeItem(atPath: root)
 }
 
+section("storage: an out-of-band binding survives the runner's local.json save")
+do {
+    // 用户 2026-12-10：同一事项第一次「拆分任务」复用会话，第二次却新建会话。
+    // 根因是 runner 用启动时加载的旧 board 整份落盘，把之后写入的 workstreamSessions
+    // 冲掉。盘外写入（需求池确认 / 拆分任务 / 启动事项）必须存活。
+    let root = NSTemporaryDirectory() + "ws-bind-merge-" + UUID().uuidString
+    var board = WSBoard()
+    let queue = board.createQueue(name: "Q", workstreamID: "WS-1")
+    let task = WSTaskItem(id: WSTaskItem.newID(), title: "t", workstreamId: "WS-1", stage: .planning)
+    board.tasks.append(task)
+    _ = board.enqueue(taskID: task.id, into: queue.id)
+    _ = board.resumeQueue(queue.id)
+    WSStore.save(root, board)                       // runner's first persist: no binding
+    WSStore.rememberWorkstreamSession(root, id: "WS-1", session: "  home-1  ")
+    board.local.sessions[task.id] = "task-1"        // runner keeps its own fields
+    WSStore.save(root, board)                       // runner persists with a stale board
+    let local = WSStore.loadLocal(root)
+    eq(local.workstreamSessions["WS-1"], "home-1",
+       "the out-of-band binding survives the runner's save")
+    eq(local.sessions[task.id], "task-1", "the runner's task session still lands")
+    let loaded = WSStore.load(root)
+    eq(loaded.session(forWorkstream: "WS-1"), "home-1", "a reloaded board reads the binding")
+    try? FileManager.default.removeItem(atPath: root)
+}
+
 section("storage: a running board reloads and reconciles as interrupted")
 do {
     let root = NSTemporaryDirectory() + "ws-runner-" + UUID().uuidString
