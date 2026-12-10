@@ -129,11 +129,24 @@ extension WSRunState {
         }
     }
 
-    /// The workstream run state: the roll-up of its four stage run states. A
-    /// confirmed terminal wins; otherwise the strongest stage claim wins.
+    /// The workstream run state: the roll-up of its four stage run states.
+    ///
+    /// A confirmed terminal wins; a workstream whose four stages are all done is
+    /// done; everything else takes the strongest live claim. A **partly confirmed**
+    /// workstream is NOT done: after confirming 规划 the card is at 设计 with no
+    /// tasks yet, and the workstream must read 进行中 (with 设计 not started), not
+    /// 完成 — otherwise the panel collapses the card and the user has to guess that
+    /// 拆分任务 is the next step (user 2026-12-10).
     static func workstream(_ stages: [WSRunState],
                            history: [WSStageHistoryEntry] = []) -> WSRunState {
         if acceptanceConfirmed(history) { return .done }
-        return stages.max(by: { $0.severity < $1.severity }) ?? .notStarted
+        guard !stages.isEmpty else { return .notStarted }
+        if stages.allSatisfy({ $0 == .done }) { return .done }
+        let strongest = stages.max(by: { $0.severity < $1.severity }) ?? .notStarted
+        switch strongest {
+        case .done: return .inProgress       // some stages done, the rest not started yet
+        case .notStarted: return .notStarted // nothing has started at all
+        default: return strongest
+        }
     }
 }

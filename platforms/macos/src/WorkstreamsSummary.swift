@@ -72,16 +72,19 @@ struct WSSummaryTask: Equatable {
 
 // MARK: - 汇总
 
-/// 汇总的两种粒度。
+/// 汇总的三种粒度（用户 2026-12-10：任务完成 / 全部完成都要反馈到会话）。
 enum WSSummaryKind: Equatable {
-    /// 阶段批量：一个阶段的任务都结束了。
-    case stageBatch
+    /// 单条任务完成：每完成一条就回报一次。
+    case task
+    /// 事项完成：该事项的任务全部结束，一条汇总列出全部任务。
+    case workstream
     /// 例外即时：某条任务失败 / 待确认，立刻回报。
     case exception
 
     var title: String {
         switch self {
-        case .stageBatch: return "阶段完成"
+        case .task: return "任务完成"
+        case .workstream: return "事项完成"
         case .exception: return "例外"
         }
     }
@@ -107,10 +110,10 @@ struct WSSummary: Equatable {
     /// 发给主场会话的正文。
     var text: String { WSSummary.render(self) }
 
-    /// 同事项同阶段的一次批量只能汇总一次：key 用于 runner 去重（同阶段下一批
+    /// 同事项「全部完成」的一次汇总只能发一次：key 用于 runner 去重（该事项下一批
     /// 任务启动时重置）。
-    static func stageKey(workstream: String, stage: WorkstreamStage) -> String {
-        workstream + "\u{1F}" + stage.rawValue
+    static func workstreamKey(_ workstream: String) -> String {
+        workstream
     }
 }
 
@@ -193,7 +196,9 @@ extension WSSummary {
     static func render(_ summary: WSSummary) -> String {
         var lines: [String] = []
         lines.append("【事项汇总 · " + summary.kind.title + "】" + summary.workstreamID)
-        lines.append("阶段：" + (summary.stage.map(stageName) ?? "未标阶段"))
+        if let stage = summary.stage {
+            lines.append("阶段：" + stageName(stage))
+        }
         lines.append("状态：" + statusLine(summary.tasks))
         if summary.kind == .exception, let first = summary.tasks.first,
            let reason = first.reasonLabel {
@@ -252,6 +257,15 @@ extension WSBoard {
         if let stage = task.stage { return stage }
         guard let queueID = task.queueId, let queue = queue(queueID) else { return nil }
         return queue.stage
+    }
+
+    /// 同事项的全部任务（板上创建顺序，不限阶段）。旧任务缺 workstreamId 时回落队列。
+    func tasks(forWorkstream workstream: String) -> [WSTaskItem] {
+        tasks.filter { task in
+            let ws = WSSummary.trimmed(task.workstreamId)
+                ?? task.queueId.flatMap { queue($0)?.workstreamId }
+            return ws == workstream
+        }
     }
 
     /// 同事项同阶段的任务（板上创建顺序）。旧任务缺 workstreamId / stage 时回落队列。

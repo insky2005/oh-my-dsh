@@ -443,23 +443,48 @@ struct WSBoard {
         return queues.first { $0.state == .active }
     }
 
-    /// 现在应该启动的任务，nil = 没有。串行由构造保证：只要有任一任务在跑，
-    /// 就不启动别的；只有 active 队列贡献候选；失败 / 已完成 / 已取消的条目跳过。
+    /// 现在可以启动的每条队列的下一条任务（0..N），供 runner 同时推进多个事项。
+    ///
+    /// **串行在队列内，不跨队列**：一条队列任何时刻最多一条任务在跑（它自己已有
+    /// running 任务就不再贡献候选），**别的 active 队列照常启动**——无依赖的事项
+    /// 因此可以同步执行（用户 2026-12-10 报的「多个事项不能同步执行」）。
+    /// 失败 / 已完成 / 已取消的条目跳过；只有 active 队列贡献候选。
+    ///
+    /// 顺序偏好：runner 上次指向的队列（`activeQueueID`）先，其余按队列创建序。
     ///
     /// `stage`（design A3 / D18）是「阶段级启动」的过滤：只把该阶段的任务算作候选，
-    /// 其余任务保持 queued，由 runner 在该阶段跑完后暂停队列。
+    /// 其余任务保持 queued，由 runner 在该阶段跑完后暂停这条队列。
     ///
-    /// nil（事项级启动）不再按队列插入序，而是按阶段 canonical 顺序
-    /// （规划 → 设计 → 执行 → 验收 → 交付，design §5.1 / UX）：跨阶段交错建的任务
+    /// stage 为 nil（事项级启动）不再按队列插入序，而是按阶段 canonical 顺序
+    /// （规划 → 设计 → 执行 → 验收，design §5.1 / UX）：跨阶段交错建的任务
     /// 也先跑更早的阶段；同一阶段内仍按入队（`taskIds`）顺序。
-    func nextStartable(stage: WorkstreamStage? = nil) -> String? {
-        if local.runningTaskID != nil { return nil }
-        if tasks.contains(where: { $0.state == .running }) { return nil }
-        if let queue = activeQueue(), let id = firstQueued(in: queue, stage: stage) { return id }
-        for queue in queues where queue.state == .active {
-            if let id = firstQueued(in: queue, stage: stage) { return id }
+    func startableTaskIDs(stage: WorkstreamStage? = nil) -> [String] {
+        var ordered: [WSQueue] = []
+        if let preferred = activeQueue() { ordered.append(preferred) }
+        for queue in queues where queue.state == .active && !ordered.contains(where: { $0.id == queue.id }) {
+            ordered.append(queue)
         }
-        return nil
+        var out: [String] = []
+        for queue in ordered {
+            // 一条队列严格串行：它自己还在跑，就不给它新的任务。
+            if queue.taskIds.contains(where: { task($0)?.state == .running }) { continue }
+            if let id = firstQueued(in: queue, stage: stage) { out.append(id) }
+        }
+        return out
+    }
+
+    /// 下一条可启动任务（第一条候选），nil = 没有。runner 的 `pump` 用
+    /// `startableTaskIDs` 一次把多条队列推起来；这里保留单条查询给测试与旧调用。
+    func nextStartable(stage: WorkstreamStage? = nil) -> String? {
+        startableTaskIDs(stage: stage).first
+    }
+
+    /// 某条队列自己的下一条可启动任务（阶段级启动只作用于这条队列）。
+    /// 队列不在跑 / 已有 running 任务 / 没有该阶段的候选 → nil。
+    func nextStartable(inQueue queueID: String, stage: WorkstreamStage? = nil) -> String? {
+        guard let queue = queue(queueID), queue.state == .active else { return nil }
+        if queue.taskIds.contains(where: { task($0)?.state == .running }) { return nil }
+        return firstQueued(in: queue, stage: stage)
     }
 
     /// The next queued task in `queue`.
