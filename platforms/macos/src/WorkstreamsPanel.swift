@@ -367,6 +367,17 @@ final class WSPrimaryCardView: NSView {
             meta.toolTip = model.meta.map { $0.value }.joined(separator: "\n")
             rows.append(meta)
         }
+        // 下一步（具体引导，2026-12-10）：不只给状态徽标，还直接说清该点哪里。
+        // 每次重绘都按派生运行态现算，所以确认 / 拆分 / 启动后自动更新。
+        let stepStage = model.nextStepStageKey.map { L10n.tr($0) } ?? ""
+        let nextStep = NSTextField(wrappingLabelWithString:
+            L10n.tr("workstreams.next.label") + L10n.tr(model.nextStepKey, stepStage))
+        nextStep.font = .systemFont(ofSize: 11, weight: .medium)
+        nextStep.textColor = .controlAccentColor
+        nextStep.maximumNumberOfLines = 2
+        nextStep.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        rows.append(nextStep)
+
         if isExpanded {
             if !model.detail.isEmpty {
                 let detail = NSTextField(wrappingLabelWithString: model.detail)
@@ -1173,8 +1184,9 @@ final class WorkstreamsPanelController: NSObject {
         if let session = activeSessionProvider?() {
             WSStore.rememberWorkstreamSession(workspace, id: cardID, session: session)
         }
-        setStatus(L10n.tr("workstreams.start.started"), isError: false)
         reload()
+        let next = board.cards.first { $0.id == cardID }.map { " · " + nextStepText($0) } ?? ""
+        setStatus(L10n.tr("workstreams.start.started") + next, isError: false)
     }
 
     // MARK: Delivery operation (home session, design A10 / A17)
@@ -1502,7 +1514,10 @@ final class WorkstreamsPanelController: NSObject {
         return out
     }
 
-    /// The panel's confirmation button (the human side of R10).
+    /// The panel's confirmation button (the human side of R10). After the stage
+    /// moves, the status line says the CONCRETE next step (which stage, which
+    /// button) — the card carries the same line, so "确认完了然后呢" always has an
+    /// answer (user 2026-12-10: 每个阶段都要有具体的引导信息).
     func confirmCurrentStage(_ cardID: String) {
         guard let workspace = workspaceProvider?(), !workspace.isEmpty,
               let card = snapshot.workstreams.first(where: { $0.id == cardID }) else { return }
@@ -1511,14 +1526,23 @@ final class WorkstreamsPanelController: NSObject {
                                                  expectedStage: card.stage,
                                                  carrier: stageCarrier(for: card, board: loadBoard(workspace)),
                                                  note: nil, source: .panel, today: WorkstreamsCore.today())
-            setStatus(L10n.tr("workstreams.gate.confirmed"), isError: false)
             continueToNextStage(after: card, updated: updated)
+            reload()
+            let next = board.cards.first { $0.id == cardID }.map { " · " + nextStepText($0) } ?? ""
+            setStatus(L10n.tr("workstreams.gate.confirmed") + next, isError: false)
         } catch let error as WorkstreamError {
             setStatus(L10n.tr("workstreams.gate.failed") + "：" + error.message, isError: true)
+            reload()
         } catch {
             setStatus(L10n.tr("workstreams.gate.failed"), isError: true)
+            reload()
         }
-        reload()
+    }
+
+    /// 卡片「下一步」的同一段文案（面板状态栏也用），阶段名走 L10n。
+    private func nextStepText(_ model: WSCardModel) -> String {
+        let stage = model.nextStepStageKey.map { L10n.tr($0) } ?? ""
+        return L10n.tr("workstreams.next.label") + L10n.tr(model.nextStepKey, stage)
     }
 
     /// 对话内阶段推进（design §5 + §6 / 队列第 24 项）：确认成功且 stage 真的前移时，

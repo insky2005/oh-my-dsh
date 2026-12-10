@@ -210,10 +210,16 @@ struct WSCardModel: Equatable {
     /// The DERIVED workstream runtime state (design A13): the roll-up of the
     /// four stage run states. The authoritative `stage` above is untouched.
     var runState: WSRunState = .notStarted
+    /// The concrete next step (user 2026-12-10: 每个阶段都要有具体引导信息).
+    /// Derived from the first unprocessed stage + its run state; rendered on the
+    /// card and echoed in the status line after a stage action.
+    var nextStep: WSNextStep = .done
 
     var stageLabelKey: String { wsStageLabelKey(stage) }
     var runStateKey: String { wsRunStateKey(runState) }
     var runStateTone: WSTone { wsRunStateTone(runState) }
+    var nextStepKey: String { wsNextStepKey(nextStep) }
+    var nextStepStageKey: String? { nextStep.stage.map(wsStageLabelKey) }
 
     /// Build one workstream card. All four stage cards are always present (in
     /// WorkstreamStage.allCases order). The workstream's queue ids hang off the
@@ -263,6 +269,7 @@ struct WSCardModel: Equatable {
         if let updated = card.updated, !updated.isEmpty {
             meta.append(WSLine(labelKey: "workstreams.meta.updated", value: updated))
         }
+        let runState = WSRunState.workstream(stages.map { $0.runState }, history: history)
         return WSCardModel(id: card.id,
                            title: card.title,
                            requirement: card.requirement,
@@ -274,8 +281,8 @@ struct WSCardModel: Equatable {
                            stages: stages,
                            isExpanded: true,
                            path: card.path,
-                           runState: WSRunState.workstream(stages.map { $0.runState },
-                                                           history: history))
+                           runState: runState,
+                           nextStep: wsNextStep(runState: runState, stages: stages))
     }
 
     /// The stage-level machine evidence (store design §3.2): covered at 验收.
@@ -387,6 +394,65 @@ func wsApplyingDefaultExpansion(_ cards: [WSCardModel]) -> [WSCardModel] {
 /// split). Pure: asserted headlessly in ui-tests.swift.
 func wsFirstUnprocessedStage(_ card: WSCardModel) -> WorkstreamStage? {
     card.stages.first { $0.runState != .done }?.stage
+}
+
+// MARK: - Next step (具体引导)
+
+/// The panel's concrete next step for a workstream. It answers the question the
+/// user hit repeatedly (2026-12-10): "阶段确认完了，下一步到底做什么？" — always
+/// naming the stage and the exact button / action, instead of only a status badge.
+enum WSNextStep: Equatable {
+    /// 事项已完成（验收已确认）：可交付。
+    case done
+    /// 该阶段的证据齐了，等人在阶段卡上确认。
+    case confirm(WorkstreamStage)
+    /// 该阶段有失败 / 待确认任务，先处理任务。
+    case blocked(WorkstreamStage)
+    /// 该阶段的队列在跑（或还没跑完），必要时点「启动事项」。
+    case running(WorkstreamStage)
+    /// 该阶段还没有任务：点「拆分任务」（或到会话里让 agent 拆）。
+    case split(WorkstreamStage)
+
+    var stage: WorkstreamStage? {
+        switch self {
+        case .done: return nil
+        case .confirm(let stage), .blocked(let stage), .running(let stage), .split(let stage):
+            return stage
+        }
+    }
+}
+
+/// L10n key of a next-step line. The concrete stage name is passed as the format
+/// argument (see WorkstreamsPanel.nextStepText / WSPrimaryCardView).
+func wsNextStepKey(_ step: WSNextStep) -> String {
+    switch step {
+    case .done: return "workstreams.next.done"
+    case .confirm: return "workstreams.next.confirm"
+    case .blocked: return "workstreams.next.blocked"
+    case .running: return "workstreams.next.running"
+    case .split: return "workstreams.next.split"
+    }
+}
+
+/// Derive the next step from the first unprocessed stage's run state. A done
+/// workstream has no next stage action except 交付.
+func wsNextStep(runState: WSRunState, stages: [WSStageCardModel]) -> WSNextStep {
+    guard runState != .done else { return .done }
+    for stage in stages where stage.runState != .done {
+        switch stage.runState {
+        case .awaitingConfirmation: return .confirm(stage.stage)
+        case .blocked: return .blocked(stage.stage)
+        case .inProgress: return .running(stage.stage)
+        case .notStarted: return .split(stage.stage)
+        case .done: continue
+        }
+    }
+    return .done
+}
+
+/// Convenience for a built card.
+func wsNextStep(_ card: WSCardModel) -> WSNextStep {
+    wsNextStep(runState: card.runState, stages: card.stages)
 }
 
 // MARK: - Stage task composer (「创建任务」drawer, UX)
