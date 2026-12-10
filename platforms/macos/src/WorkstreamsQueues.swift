@@ -812,8 +812,20 @@ enum WSStore {
     }
 
     /// 落盘全板（queues.json + local.json）。
+    ///
+    /// local.json 里的 `workstreamSessions`（事项 ↔ 主场会话）还有**盘外写者**：
+    /// 需求池确认拆解（RequirementsCore.inheritWorkstreamSessions）、面板「拆分任务」、
+    /// 「启动事项」。runner 的 board 是启动时加载的旧副本，整份落盘会把之后写入的绑定
+    /// 冲掉——表现就是「同一个事项第一次拆分复用会话，第二次却新建会话」。所以这里
+    /// 以**磁盘上的绑定为准**合并回去：绑定是 last-writer-wins 的运行时事实，runner
+    /// 从不维护它（设计 §6）。
     static func save(_ repoRoot: String, _ board: WSBoard) {
         saveQueues(repoRoot, queues: board.queues, tasks: board.tasks)
-        saveLocal(repoRoot, board.local)
+        var local = board.local
+        let disk = loadLocal(repoRoot)
+        for (id, session) in disk.workstreamSessions where !session.isEmpty {
+            local.workstreamSessions[id] = session
+        }
+        saveLocal(repoRoot, local)
     }
 }
