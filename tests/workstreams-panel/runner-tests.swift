@@ -509,6 +509,31 @@ do {
     try? FileManager.default.removeItem(atPath: root)
 }
 
+section("storage: an out-of-band binding survives the runner's local.json save")
+do {
+    // 用户 2026-12-10：同一事项第一次「拆分任务」复用会话，第二次却新建会话。
+    // 根因是 runner 用启动时加载的旧 board 整份落盘，把之后写入的 workstreamSessions
+    // 冲掉。盘外写入（需求池确认 / 拆分任务 / 启动事项）必须存活。
+    let root = NSTemporaryDirectory() + "ws-bind-merge-" + UUID().uuidString
+    var board = WSBoard()
+    let queue = board.createQueue(name: "Q", workstreamID: "WS-1")
+    let task = WSTaskItem(id: WSTaskItem.newID(), title: "t", workstreamId: "WS-1", stage: .planning)
+    board.tasks.append(task)
+    _ = board.enqueue(taskID: task.id, into: queue.id)
+    _ = board.resumeQueue(queue.id)
+    WSStore.save(root, board)                       // runner's first persist: no binding
+    WSStore.rememberWorkstreamSession(root, id: "WS-1", session: "  home-1  ")
+    board.local.sessions[task.id] = "task-1"        // runner keeps its own fields
+    WSStore.save(root, board)                       // runner persists with a stale board
+    let local = WSStore.loadLocal(root)
+    eq(local.workstreamSessions["WS-1"], "home-1",
+       "the out-of-band binding survives the runner's save")
+    eq(local.sessions[task.id], "task-1", "the runner's task session still lands")
+    let loaded = WSStore.load(root)
+    eq(loaded.session(forWorkstream: "WS-1"), "home-1", "a reloaded board reads the binding")
+    try? FileManager.default.removeItem(atPath: root)
+}
+
 section("storage: a running board reloads and reconciles as interrupted")
 do {
     let root = NSTemporaryDirectory() + "ws-runner-" + UUID().uuidString
@@ -636,6 +661,95 @@ do {
     eq(h.dsh.sessions.count, 1, "no other stage auto-starts")
 }
 
+section("concurrent queues: independent workstreams run at the same time")
+do {
+    var board = WSBoard()
+    let qA = board.createQueue(name: "A", workstreamID: "WS-A")
+    let qB = board.createQueue(name: "B", workstreamID: "WS-B")
+    var aIDs: [String] = []
+    var bIDs: [String] = []
+    for title in ["A1", "A2"] {
+        let task = WSTaskItem(id: WSTaskItem.newID(), title: title,
+                              workstreamId: "WS-A", stage: .task)
+        board.tasks.append(task)
+        _ = board.enqueue(taskID: task.id, into: qA.id)
+        aIDs.append(task.id)
+    }
+    for title in ["B1", "B2"] {
+        let task = WSTaskItem(id: WSTaskItem.newID(), title: title,
+                              workstreamId: "WS-B", stage: .task)
+        board.tasks.append(task)
+        _ = board.enqueue(taskID: task.id, into: qB.id)
+        bIDs.append(task.id)
+    }
+    _ = board.resumeQueue(qA.id)
+    _ = board.resumeQueue(qB.id)
+    let h = Harness(board: board)
+    _ = h.runner.step()
+    eq(h.runner.runningTaskCount, 2, "both queues start a task in the same tick")
+    eq(h.dsh.sessions.count, 2, "one session per queue, created together")
+    eq(h.runner.board.task(aIDs[0])?.state, .running, "queue A's first task runs")
+    eq(h.runner.board.task(bIDs[0])?.state, .running, "queue B's first task runs too")
+    eq(h.runner.board.task(aIDs[1])?.state, .queued, "queue A stays serial inside")
+
+    // One queue's task ends: only that queue advances; the other is untouched.
+    if let session = h.runner.board.task(aIDs[0])?.sessionId { h.dsh.finish(session) }
+    _ = h.runner.step()
+    eq(h.runner.board.task(aIDs[1])?.state, .running, "the freed queue takes its next task")
+    eq(h.runner.board.task(bIDs[0])?.state, .running, "the other queue keeps its running task")
+    eq(h.runner.runningTaskCount, 2, "two tasks run in parallel again")
+
+    // Both queues drain independently.
+    if let session = h.runner.board.task(aIDs[1])?.sessionId { h.dsh.finish(session) }
+    if let session = h.runner.board.task(bIDs[0])?.sessionId { h.dsh.finish(session) }
+    _ = h.runner.step()
+    eq(h.runner.board.task(bIDs[1])?.state, .running, "queue B advances alone")
+    eq(h.runner.board.task(aIDs[1])?.state, .done, "queue A is done")
+    if let session = h.runner.board.task(bIDs[1])?.sessionId { h.dsh.finish(session) }
+    _ = h.runner.step()
+    eq(h.runner.board.queue(qA.id)?.state, .done, "queue A is done")
+    eq(h.runner.board.queue(qB.id)?.state, .done, "queue B is done")
+    eq(h.runner.isBusy, false, "the runner is idle once every queue drained")
+}
+
+section("stage-level end pauses only its own queue; other queues keep running")
+do {
+    var board = WSBoard()
+    let qA = board.createQueue(name: "A", workstreamID: "WS-A")
+    let qB = board.createQueue(name: "B", workstreamID: "WS-B")
+    let aPlan = WSTaskItem(id: WSTaskItem.newID(), title: "A-plan",
+                           workstreamId: "WS-A", stage: .planning)
+    let aTask = WSTaskItem(id: WSTaskItem.newID(), title: "A-task",
+                           workstreamId: "WS-A", stage: .task)
+    for task in [aPlan, aTask] {
+        board.tasks.append(task)
+        _ = board.enqueue(taskID: task.id, into: qA.id)
+    }
+    let b1 = WSTaskItem(id: WSTaskItem.newID(), title: "B1", workstreamId: "WS-B", stage: .task)
+    let b2 = WSTaskItem(id: WSTaskItem.newID(), title: "B2", workstreamId: "WS-B", stage: .task)
+    for task in [b1, b2] {
+        board.tasks.append(task)
+        _ = board.enqueue(taskID: task.id, into: qB.id)
+    }
+    _ = board.resumeQueue(qB.id)
+    let h = Harness(board: board)
+    _ = h.runner.startQueue(qA.id, stage: .planning)
+    eq(h.runner.board.task(aPlan.id)?.state, .running, "A's planning task runs")
+    eq(h.runner.board.task(b1.id)?.state, .running,
+       "a stage run of A does not block B's queue")
+
+    if let session = h.runner.board.task(aPlan.id)?.sessionId { h.dsh.finish(session) }
+    _ = h.runner.step()
+    eq(h.runner.board.task(aTask.id)?.state, .queued, "A's other stage does not auto-start")
+    eq(h.runner.board.queue(qA.id)?.state, .paused, "only A's queue is paused")
+    eq(h.runner.board.queue(qB.id)?.state, .active, "B's queue is not paused by A's stage end")
+    eq(h.runner.board.task(b1.id)?.state, .running, "B keeps running")
+
+    if let session = h.runner.board.task(b1.id)?.sessionId { h.dsh.finish(session) }
+    _ = h.runner.step()
+    eq(h.runner.board.task(b2.id)?.state, .running, "B advances to its next task")
+}
+
 section("nextStartable: canonical stage order across stages, enqueue order within a stage (UX)")
 do {
     var board = WSBoard()
@@ -711,9 +825,9 @@ do {
 // 直接发进事项的主场会话（WorkstreamsPanel.initiateDelivery）。源码守卫见 run.sh。
 
 
-// MARK: - 汇总回主场会话（阶段批量 + 例外即时）
+// MARK: - 汇总回主场会话（任务完成 / 事项完成 / 例外即时）
 
-section("home summary: stage batch once, exceptions immediate")
+section("home summary: every finished task reports, all done reports once")
 do {
     let seeded = seededBoard(titles: ["A", "B"], stage: .task)
     let h = Harness(board: seeded.board,
@@ -725,31 +839,41 @@ do {
     h.dsh.reports[h.dsh.sessions[0]] = "built the thing"
     h.dsh.finish(h.dsh.sessions[0])
     _ = h.runner.step()
-    eq(h.summaries.count, 0, "one finished task does not summarize its stage early")
+    eq(h.summaries.count, 1, "one finished task reports immediately")
+    guard let first = h.summaries.first else {
+        check(false, "a task summary was produced")
+        exit(1)
+    }
+    eq(first.kind, .task, "kind is a single-task summary")
+    eq(first.workstreamID, "WS-1", "the summary names the workstream")
+    eq(first.stage, .task, "the summary names the stage")
+    eq(first.tasks.count, 1, "the per-task summary carries one task")
+    check(first.text.contains("任务完成"), "text marks a task completion")
+    check(first.text.contains("阶段：执行"), "text names the stage in Chinese")
+    check(first.text.contains("[完成] A"), "text names the finished task")
+    check(first.text.contains("汇报：built the thing"), "text carries the task report")
+    check(first.text.contains("PR：https://github.com/example/example/pull/7"),
+          "text carries the PR fact")
+    check(first.text.contains("不代表人已确认"), "text says the human gate is still open")
 
     h.dsh.reports[h.dsh.sessions[1]] = "B done"
     h.dsh.finish(h.dsh.sessions[1])
     _ = h.runner.step()
-    eq(h.summaries.count, 1, "the stage summarizes exactly once when its last task ends")
-    guard let batch = h.summaries.first else {
-        check(false, "a stage batch summary was produced")
+    eq(h.summaries.count, 2, "the last task reports again")
+    guard let all = h.summaries.last else {
+        check(false, "a workstream summary was produced")
         exit(1)
     }
-    eq(batch.kind, .stageBatch, "kind is stage batch")
-    eq(batch.workstreamID, "WS-1", "the summary names the workstream")
-    eq(batch.stage, .task, "the summary names the stage")
-    eq(batch.tasks.count, 2, "the batch includes every task of the stage")
-    check(batch.text.contains("阶段完成"), "text marks a stage batch")
-    check(batch.text.contains("阶段：执行"), "text names the stage in Chinese")
-    check(batch.text.contains("2 完成"), "text counts the done tasks")
-    check(batch.text.contains("[完成] A") && batch.text.contains("[完成] B"),
+    eq(all.kind, .workstream, "the last task upgrades to a workstream-complete summary")
+    eq(all.tasks.count, 2, "the workstream summary lists every task")
+    check(all.text.contains("事项完成"), "text marks the workstream completion")
+    check(all.text.contains("[完成] A") && all.text.contains("[完成] B"),
           "text lists every task with its state")
-    check(batch.text.contains("汇报：built the thing"), "text carries the task report")
-    check(batch.text.contains("PR：https://github.com/example/example/pull/7"),
-          "text carries the PR fact")
-    check(batch.text.contains("提交：abc1234"), "text carries the commit fact")
-    check(batch.text.contains("不代表人已确认"), "text says the human gate is still open")
-    check(batch.text.contains("不要自行调用 stage/confirm"), "text forbids self-signing the gate")
+    check(all.text.contains("2 完成"), "text counts the done tasks")
+    check(all.text.contains("提交：abc1234"), "text carries the commit fact")
+    // A retry tick must not repeat the workstream summary.
+    _ = h.runner.step()
+    eq(h.summaries.count, 2, "the workstream-complete summary is not repeated")
 }
 
 section("home summary: a failed task summarizes immediately (exception)")
@@ -793,7 +917,7 @@ do {
     check(review.text.contains("完成校验未通过"), "text explains the missing completion marker")
 }
 
-section("home summary: only workstream tasks are summarized; a rerun summarizes again")
+section("home summary: only workstream tasks are summarized; a rerun reports again")
 do {
     // 没有 workstreamId 的任务没有「主场会话」可回：不汇总。
     let seeded = seededBoard(titles: ["A"], workstream: "")
@@ -803,36 +927,35 @@ do {
     _ = h.runner.step()
     eq(h.summaries.count, 0, "a task without a workstream has no home session to summarize to")
 
-    // 同一阶段再跑一轮：pump 重置阶段标记，下一批结束还会汇总一次。
+    // 同一事项再跑一轮：下一轮完成还会汇总一次（去重只针对同一次收尾）。
     let seeded2 = seededBoard(titles: ["A"])
     let h2 = Harness(board: seeded2.board)
     _ = h2.runner.step()
     h2.dsh.finish(h2.dsh.sessions[0])
     _ = h2.runner.step()
-    eq(h2.summaries.count, 1, "the first run of the stage summarizes once")
-    // 同阶段追加一条任务再跑一轮：pump 重置阶段标记，第二批结束还会汇总一次。
+    eq(h2.summaries.count, 1, "the first run reports its completion")
     let added = h2.runner.appendTasks(toQueueID: seeded2.queueID, stage: .task,
                                        drafts: [WSTaskDraft(title: "C", body: "C")])
-    eq(added.count, 1, "a second task was appended to the same stage")
+    eq(added.count, 1, "a second task was appended to the same queue")
     _ = h2.runner.startQueue(seeded2.queueID)
     eq(h2.runner.runningTaskID, added.first?.id, "the appended task runs")
     h2.dsh.finish(h2.dsh.sessions[1])
     _ = h2.runner.step()
-    eq(h2.summaries.count, 2, "a rerun of the same stage summarizes again")
-    eq(h2.summaries.last?.kind, .stageBatch, "the rerun is a stage batch too")
-    eq(h2.summaries.last?.tasks.count, 2, "the rerun batch includes both finished tasks")
+    eq(h2.summaries.count, 2, "a rerun reports again")
+    eq(h2.summaries.last?.kind, .workstream, "the rerun ends with a workstream-complete summary")
+    eq(h2.summaries.last?.tasks.count, 2, "the rerun summary includes both finished tasks")
 }
 
 section("summary copy: PR fact falls back to the task report")
 do {
     let reported = WSTaskItem(id: "t1", title: "A", state: .done,
                               report: "done\nhttps://github.com/example/example/pull/12")
-    let fallback = WSSummary(kind: .stageBatch, workstreamID: "WS-1", stage: .task,
+    let fallback = WSSummary(kind: .task, workstreamID: "WS-1", stage: .task,
                              tasks: [WSSummaryTask(reported)])
     check(fallback.text.contains("PR：https://github.com/example/example/pull/12"),
           "the PR link in the report is the fallback fact")
     check(fallback.text.contains("汇报：done"), "only the first report line goes in")
-    let facts = WSSummary(kind: .stageBatch, workstreamID: "WS-1", stage: .task,
+    let facts = WSSummary(kind: .task, workstreamID: "WS-1", stage: .task,
                           tasks: [WSSummaryTask(reported)],
                           facts: WSSummaryFacts(pr: "https://github.com/example/example/pull/7"))
     check(facts.text.contains("PR：https://github.com/example/example/pull/7"),

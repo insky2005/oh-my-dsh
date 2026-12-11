@@ -367,6 +367,17 @@ final class WSPrimaryCardView: NSView {
             meta.toolTip = model.meta.map { $0.value }.joined(separator: "\n")
             rows.append(meta)
         }
+        // 下一步（具体引导，2026-12-10）：不只给状态徽标，还直接说清该点哪里。
+        // 每次重绘都按派生运行态现算，所以确认 / 拆分 / 启动后自动更新。
+        let stepStage = model.nextStepStageKey.map { L10n.tr($0) } ?? ""
+        let nextStep = NSTextField(wrappingLabelWithString:
+            L10n.tr("workstreams.next.label") + L10n.tr(model.nextStepKey, stepStage))
+        nextStep.font = .systemFont(ofSize: 11, weight: .medium)
+        nextStep.textColor = .controlAccentColor
+        nextStep.maximumNumberOfLines = 2
+        nextStep.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        rows.append(nextStep)
+
         if isExpanded {
             if !model.detail.isEmpty {
                 let detail = NSTextField(wrappingLabelWithString: model.detail)
@@ -715,6 +726,11 @@ final class WorkstreamsPanelController: NSObject {
     var onRequestHide: (() -> Void)?
     /// The workspace the shell currently considers active (ProjectDirectory).
     var workspaceProvider: (() -> String?)?
+    /// The conversation the user is looking at (dsh web's active session), supplied
+    /// by main.swift. Used as the事项 home session when the card has no binding yet,
+    /// so task / workstream summaries have somewhere to go (用户 2026-12-10：任务完成
+    /// 不反馈到会话).
+    var activeSessionProvider: (() -> String?)?
     /// Open a workstream card in the file panel.
     var onOpenCard: ((String) -> Void)?
     /// The focus channel (design A11 / D6): bring the workstreams panel forward
@@ -786,6 +802,9 @@ final class WorkstreamsPanelController: NSObject {
     private var reconciledWorkspaces: Set<String> = []
     /// Drives every runner: start the next queued task, advance the running one.
     private var stepTimer: Timer?
+    /// The board fingerprint of the last render. The 3s tick compares against this,
+    /// so state changes applied by async completions (between ticks) are noticed.
+    private var lastBoardSignature = ""
 
     override init() {
         super.init()
@@ -889,6 +908,7 @@ final class WorkstreamsPanelController: NSObject {
         board = WSBoardModel.build(snapshot: snapshot, filter: selectedFilter,
                                    gates: stageGates(for: snapshot, workspace: workspace),
                                    board: wsBoard)
+        lastBoardSignature = boardSignature(wsBoard)
         for sub in list.arrangedSubviews { sub.removeFromSuperview() }
         var focusedCard: WSPrimaryCardView?
         for model in board.cards {
@@ -1022,22 +1042,34 @@ final class WorkstreamsPanelController: NSObject {
         guard !runners.isEmpty else { return }
         let visible = currentWorkspace
         let currentWasBusy = currentRunner?.isBusy ?? false
-        let all = runners
-        for (path, runner) in all {
-            let before = boardSignature(runner.board)
+        for (_, runner) in runners {
             _ = runner.step()
-            if path == visible && boardSignature(runner.board) != before {
-                reload()
-            }
+        }
+        // Compare with the signature the LAST RENDER used, not with a snapshot taken
+        // right before step(). The state transitions happen in async completion
+        // callbacks between ticks (markRunning / markDone / markFailed), so a
+        // before/after comparison inside one tick never sees them — the panel used
+        // to freeze mid-run and keep showing the last rendered task (用户 2026-12-10：
+        // 任务完成状态不刷新). The tasks panel does exactly this (persistent
+        // boardSignature in IssueRunnerPanel).
+        if let runner = runners[visible], boardSignature(runner.board) != lastBoardSignature {
+            reload()
         }
         let busy = currentRunner?.isBusy ?? false
         if busy != currentWasBusy { onRunStateChanged?(busy) }
     }
 
     /// Cheap fingerprint of everything the cards render, so the 3s timer does not
-    /// rebuild the list while nothing is moving.
+    /// rebuild the list while nothing is moving. Includes the fields a finished /
+    /// failed task changes (error / report / timestamps): the card shows them, so a
+    /// change there must redraw too.
     private func boardSignature(_ board: WSBoard) -> String {
-        let tasks = board.tasks.map { $0.id + ":" + $0.state.rawValue + ":" + ($0.sessionId ?? "") }
+        let tasks = board.tasks.map {
+            $0.id + ":" + $0.state.rawValue + ":" + ($0.sessionId ?? "")
+                + ":" + ($0.error ?? "") + ":" + ($0.report ?? "")
+                + ":" + ($0.startedAt.map { String($0.timeIntervalSince1970) } ?? "-")
+                + ":" + ($0.finishedAt.map { String($0.timeIntervalSince1970) } ?? "-")
+        }
         let queues = board.queues.map { $0.id + ":" + $0.state.rawValue + ":" + String($0.taskIds.count) }
         return (tasks + queues).joined(separator: "|")
     }
@@ -1084,14 +1116,22 @@ final class WorkstreamsPanelController: NSObject {
         return WSSummaryFacts(pr: pr, commit: commit)
     }
 
-    /// 把汇总发进事项的主场会话。**无绑定会话 = 不发**（不凭空起会话，也不回退
-    /// 当前会话）；发送在后台线程（dsh RPC 阻塞），失败只记日志。
+    /// 把汇总发进事项的主场会话。优先用卡片绑定；还没有绑定（例如事项从面板启动、
+    /// 从没走过带 session 的写路由）时回落到人正在看的会话——否则任务完成 / 事项
+    /// 完成就永远没有反馈（用户 2026-12-10）。两者都没有才不发。发送在后台线程
+    /// （dsh RPC 阻塞），失败只记日志。
     private func sendSummary(_ summary: WSSummary, workspace: String) {
-        guard let sessionID = WorkstreamsSummary.homeSession(
-            for: summary.workstreamID, in: WSStore.loadLocal(workspace)) else {
+        let bound = WorkstreamsSummary.homeSession(
+            for: summary.workstreamID, in: WSStore.loadLocal(workspace))
+        let fallback = activeSessionProvider?()?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let sessionID = bound ?? ((fallback?.isEmpty ?? true) ? nil : fallback) else {
             AppLog.shared.log("workstreams: summary for " + summary.workstreamID
                               + " not sent — no home session")
             return
+        }
+        if bound == nil {
+            AppLog.shared.log("workstreams: summary for " + summary.workstreamID
+                              + " falls back to the active session " + sessionID)
         }
         let port = serverPortProvider?() ?? 3080
         let text = summary.text
@@ -1139,8 +1179,14 @@ final class WorkstreamsPanelController: NSObject {
             setStatus(L10n.tr("workstreams.start.noQueue"), isError: true)
             return
         }
-        setStatus(L10n.tr("workstreams.start.started"), isError: false)
+        // 从面板启动 = 人正在这条对话里推进它：把当前会话记成主场会话，runner 的
+        // 任务 / 事项汇总才有地方可回（用户 2026-12-10）。
+        if let session = activeSessionProvider?() {
+            WSStore.rememberWorkstreamSession(workspace, id: cardID, session: session)
+        }
         reload()
+        let next = board.cards.first { $0.id == cardID }.map { " · " + nextStepText($0) } ?? ""
+        setStatus(L10n.tr("workstreams.start.started") + next, isError: false)
     }
 
     // MARK: Delivery operation (home session, design A10 / A17)
@@ -1468,7 +1514,10 @@ final class WorkstreamsPanelController: NSObject {
         return out
     }
 
-    /// The panel's confirmation button (the human side of R10).
+    /// The panel's confirmation button (the human side of R10). After the stage
+    /// moves, the status line says the CONCRETE next step (which stage, which
+    /// button) — the card carries the same line, so "确认完了然后呢" always has an
+    /// answer (user 2026-12-10: 每个阶段都要有具体的引导信息).
     func confirmCurrentStage(_ cardID: String) {
         guard let workspace = workspaceProvider?(), !workspace.isEmpty,
               let card = snapshot.workstreams.first(where: { $0.id == cardID }) else { return }
@@ -1477,14 +1526,23 @@ final class WorkstreamsPanelController: NSObject {
                                                  expectedStage: card.stage,
                                                  carrier: stageCarrier(for: card, board: loadBoard(workspace)),
                                                  note: nil, source: .panel, today: WorkstreamsCore.today())
-            setStatus(L10n.tr("workstreams.gate.confirmed"), isError: false)
             continueToNextStage(after: card, updated: updated)
+            reload()
+            let next = board.cards.first { $0.id == cardID }.map { " · " + nextStepText($0) } ?? ""
+            setStatus(L10n.tr("workstreams.gate.confirmed") + next, isError: false)
         } catch let error as WorkstreamError {
             setStatus(L10n.tr("workstreams.gate.failed") + "：" + error.message, isError: true)
+            reload()
         } catch {
             setStatus(L10n.tr("workstreams.gate.failed"), isError: true)
+            reload()
         }
-        reload()
+    }
+
+    /// 卡片「下一步」的同一段文案（面板状态栏也用），阶段名走 L10n。
+    private func nextStepText(_ model: WSCardModel) -> String {
+        let stage = model.nextStepStageKey.map { L10n.tr($0) } ?? ""
+        return L10n.tr("workstreams.next.label") + L10n.tr(model.nextStepKey, stage)
     }
 
     /// 对话内阶段推进（design §5 + §6 / 队列第 24 项）：确认成功且 stage 真的前移时，

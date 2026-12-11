@@ -327,6 +327,62 @@ let splitBlocked = WSCardModel.build(from: card(id: "WS-000202", stage: .task,
 eq(wsFirstUnprocessedStage(splitBlocked), .task,
    "a blocked current stage is the first unprocessed")
 
+// MARK: - Next step (具体引导：每个阶段都告诉人下一步做什么)
+
+section("next step guidance: the card names the exact stage + action")
+do {
+    // 设计阶段还没有任务：引导点「拆分任务」。
+    let nextSplit = WSCardModel.build(from: card(id: "WS-000300", stage: .design))
+    eq(nextSplit.nextStep, .split(.design), "no tasks yet -> split the current stage")
+    eq(nextSplit.nextStepKey, "workstreams.next.split", "split guidance key")
+    eq(nextSplit.nextStepStageKey, "workstreams.stage.design", "the guidance names 设计")
+
+    // 当前阶段的任务在跑：引导「启动事项 / 队列还没跑完」。
+    var runBoard = WSBoard()
+    let runQueue = runBoard.createQueue(name: "Q-next-run", workstreamID: "WS-000301")
+    runBoard.tasks.append(WSTaskItem(id: "wt-next-run", title: "跑",
+                                     workstreamId: "WS-000301", stage: .task))
+    _ = runBoard.enqueue(taskID: "wt-next-run", into: runQueue.id)
+    _ = runBoard.markRunning("wt-next-run")
+    let nextRunning = WSCardModel.build(from: card(id: "WS-000301", stage: .task,
+                                                   queues: [runQueue.id]),
+                                        board: runBoard)
+    eq(nextRunning.nextStep, .running(.task), "a running stage queue -> continue guidance")
+    eq(nextRunning.nextStepKey, "workstreams.next.running", "running guidance key")
+
+    // 当前阶段任务都完成、等人确认。
+    var reviewBoard = WSBoard()
+    let reviewQueue = reviewBoard.createQueue(name: "Q-next-review", workstreamID: "WS-000302")
+    reviewBoard.tasks.append(WSTaskItem(id: "wt-next-done", title: "完成",
+                                        workstreamId: "WS-000302", stage: .planning))
+    _ = reviewBoard.enqueue(taskID: "wt-next-done", into: reviewQueue.id)
+    _ = reviewBoard.markDone("wt-next-done")
+    let nextConfirm = WSCardModel.build(from: card(id: "WS-000302", stage: .planning,
+                                                   queues: [reviewQueue.id]),
+                                        board: reviewBoard)
+    eq(nextConfirm.nextStep, .confirm(.planning), "all tasks done -> confirm guidance")
+    eq(nextConfirm.nextStepKey, "workstreams.next.confirm", "confirm guidance key")
+
+    // 失败 / 待确认任务：先处理任务。
+    var blockedBoard = WSBoard()
+    let blockedQueue = blockedBoard.createQueue(name: "Q-next-blocked", workstreamID: "WS-000303")
+    blockedBoard.tasks.append(WSTaskItem(id: "wt-next-fail", title: "失败",
+                                         workstreamId: "WS-000303", stage: .task))
+    _ = blockedBoard.enqueue(taskID: "wt-next-fail", into: blockedQueue.id)
+    _ = blockedBoard.markFailed("wt-next-fail", error: "workstreams.errPrompt")
+    let nextBlocked = WSCardModel.build(from: card(id: "WS-000303", stage: .task,
+                                                   queues: [blockedQueue.id]),
+                                        board: blockedBoard)
+    eq(nextBlocked.nextStep, .blocked(.task), "a blocked stage -> handle the task first")
+    eq(nextBlocked.nextStepKey, "workstreams.next.blocked", "blocked guidance key")
+
+    // 验收已确认：只剩交付。
+    let nextDone = WSCardModel.build(from: card(id: "WS-000304", stage: .acceptance, body: doneBody))
+    eq(nextDone.nextStep, .done, "a confirmed acceptance -> deliver guidance")
+    eq(nextDone.nextStepKey, "workstreams.next.done", "done guidance key")
+    eq(wsNextStep(nextDone), .done, "the convenience predicate agrees")
+}
+
 // MARK: - Stage task composer (UX: the 创建任务 drawer)
 
 section("stage task composer: one box, first line = title, the rest = content")
@@ -525,6 +581,16 @@ eq(WSRunState.workstream([.inProgress, .blocked], history: [acceptanceConfirm]),
    "a confirmed terminal acceptance is done")
 eq(WSRunState.acceptanceConfirmed([acceptanceConfirm]), true, "acceptance confirmed")
 eq(WSRunState.acceptanceConfirmed([rejectEntry]), false, "a reject is not an acceptance confirmation")
+// 用户 2026-12-10：确认规划后卡片停在「设计」、设计还没有任务时，事项不能读成完成。
+let planningConfirm = WSStageHistoryEntry(date: "2026-10-10", action: .confirm, stage: .planning,
+                                          target: nil, reason: nil)
+eq(WSRunState.workstream([.done, .notStarted, .notStarted, .notStarted]),
+   .inProgress, "a partly confirmed workstream is in progress, not done")
+eq(WSRunState.workstream([.done, .notStarted, .notStarted, .notStarted],
+                         history: [planningConfirm]), .inProgress,
+   "confirming 规划 alone does not roll the workstream up to done")
+eq(WSRunState.workstream([.done, .done, .done, .done]), .done,
+   "all four stages done is done")
 
 section("run state on the card model")
 var runBoard = WSBoard()

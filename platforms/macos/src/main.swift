@@ -1022,6 +1022,12 @@ enum L10n {
         "workstreams.run.awaitingConfirmation": ("待确认", "Needs review"),
         "workstreams.run.done": ("完成", "Done"),
         "workstreams.run.blocked": ("阻塞", "Blocked"),
+        "workstreams.next.label": ("下一步：", "Next: "),
+        "workstreams.next.split": ("「%@」阶段还没有任务 —— 点「拆分任务」，或到会话里让我拆。", "No \"%@\" tasks yet — click \"Split tasks\", or ask me in the session."),
+        "workstreams.next.confirm": ("「%@」阶段的证据齐了 —— 到阶段卡点「确认并推进」。", "The \"%@\" stage looks done — confirm it on the stage card."),
+        "workstreams.next.blocked": ("「%@」阶段有失败 / 待确认任务 —— 先到任务卡重试或标记完成。", "The \"%@\" stage has a failed / needs-review task — retry or mark it done first."),
+        "workstreams.next.running": ("「%@」阶段队列还没跑完 —— 需要时点「启动事项」继续。", "The \"%@\" stage queue has not finished — click \"Start workstream\" to continue."),
+        "workstreams.next.done": ("事项已完成 —— 验收确认后可点「交付」。", "Workstream complete — use \"Deliver\" after acceptance."),
         "workstreams.meta.requirement": ("需求", "Requirement"),
         "workstreams.meta.queues": ("队列", "Queues"),
         "workstreams.meta.regression": ("回归门", "Regression"),
@@ -3052,6 +3058,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         workstreamsPanel.onRequestHide = { [weak self] in self?.setRightPanel(.none) }
         workstreamsPanel.workspaceProvider = { [weak self] in self?.activeWorkspacePath() }
         workstreamsPanel.serverPortProvider = { [weak self] in self?.server.port ?? 3080 }
+        // 事项汇总的兜底会话：人正在看的这条对话（任务完成 / 事项完成要回到会话里）。
+        workstreamsPanel.activeSessionProvider = { [weak self] in self?.activeSessionId }
         // 聚焦通道（A11 / D6）：/api/workstreams/* 带 focus 时把右栏切到事项面板。
         workstreamsPanel.onFocus = { [weak self] _ in self?.setRightPanel(.workstreams) }
         // 「拆分任务」(design §6 / UX): the panel resolves the first unprocessed
@@ -5634,15 +5642,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let prompt = WorkstreamHandoff.splitPrompt(card: card, stage: stage, workspace: workspace)
         let bound = boundSession?.trimmingCharacters(in: .whitespacesAndNewlines)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            // 1) the bound session when it is alive; 2) a freshly created session;
-            // 3) the current session (无绑定 / 坏会话回退当前会话).
+            // 1) 绑定的主场会话活着 → 复用它；2) 没有绑定（或绑定坏了）时优先**当前
+            // 会话**（同一工作区）——用户在一个聊天里从需求一路聊到事项时，拆分提示词
+            // 应该续在这条对话里，而不是另起一条；3) 两者都不可用才新建会话。
             var boundAlive = false
             if let bound = bound, !bound.isEmpty,
                DshSessionOps.sendPrompt(port: port, sessionId: bound, text: prompt) {
                 boundAlive = true
             }
+            var fallback: String?
+            if !boundAlive, let current = current, !current.isEmpty,
+               Self.sessionMatchesWorkspace(current, workspace: workspace, port: port),
+               DshSessionOps.sendPrompt(port: port, sessionId: current, text: prompt) {
+                fallback = current
+            }
             var created: String?
-            if !boundAlive {
+            if !boundAlive, fallback == nil {
                 let workspaceId = DshWorkspaceStore.workspaceId(forPath: workspace, port: port,
                                                                 log: { AppLog.shared.log($0) })
                     ?? DshWorkspaceOps.register(port: port, path: workspace)
@@ -5653,11 +5668,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                         created = sid
                     }
                 }
-            }
-            var fallback: String?
-            if !boundAlive, created == nil, let current = current, !current.isEmpty,
-               DshSessionOps.sendPrompt(port: port, sessionId: current, text: prompt) {
-                fallback = current
             }
             let target = WorkstreamsCore.sessionTarget(bound: bound, boundAlive: boundAlive,
                                                        created: created, current: fallback)
@@ -5680,6 +5690,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 if used != self.activeSessionId { self.openDSHSession(used) }
             }
         }
+    }
+
+    /// 当前会话是否属于这个工作区（解析不出 cwd 时按 best-effort 允许）。防止在 A
+    /// 项目里点拆分，提示词却发进 B 项目的那条对话。
+    private static func sessionMatchesWorkspace(_ sessionId: String, workspace: String, port: Int) -> Bool {
+        guard let cwd = DSHSessionRPC.fetchSessionCwd(port: port, sessionId: sessionId) else { return true }
+        let a = (cwd as NSString).resolvingSymlinksInPath
+        let b = (workspace as NSString).resolvingSymlinksInPath
+        return a == b
     }
 
     /// 对话内阶段推进（队列第 24 项 / design §5 + §6）：人在面板确认某阶段后，若该

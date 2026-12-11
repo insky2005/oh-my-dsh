@@ -160,13 +160,14 @@ struct WSRunnerEnv {
 
 // MARK: - Runner
 
-/// 驱动队列板：永远一次一条任务，队列内按顺序推进。
+/// 驱动队列板：**每条队列内一次一条任务，不同事项的队列并行推进**（用户 2026-12-10
+/// 报「多个无依赖事项不能同步执行」）。
 ///
 /// runner 独占 board 的所有变更（入队 / 启动 / 结束 / 取消 / 重启恢复），面板只负责
 /// 渲染和调进来。阻塞工作（dsh RPC）交给 env.perform，在后台线程完成再回调。
 ///
-/// step() 是唯一的定时器入口：串行槽空闲时启动下一条、推进运行中的那条，并报告是否
-/// 还有任务在飞。测试用同步 perform 驱动它。
+/// step() 是唯一的定时器入口：推进每一条运行中的任务、给每条空闲的 active 队列补
+/// 下一条；返回是否还有任务在飞。测试用同步 perform 驱动它。
 final class WorkstreamsRunner {
 
     private(set) var board: WSBoard
@@ -180,13 +181,9 @@ final class WorkstreamsRunner {
         var startedAt: Date
         /// 本次尝试的完成 marker（P1）：只有会话最后一行回显了它才算做完。
         var marker: String?
-    }
-
-    private enum Phase {
-        case idle
-        case starting(String)
-        case active(Active)
-        case finishing(String)
+        /// 自上次确认答案以来「答不上来 / 找不到」的轮询次数（每条任务各自计数）。
+        var unknownPolls = 0
+        var missingPolls = 0
     }
 
     private enum StartResult {
@@ -203,19 +200,25 @@ final class WorkstreamsRunner {
         case failed(WSFailure)
     }
 
-    /// 自上次确认答案以来「答不上来 / 找不到」的轮询次数。见 WSSessionState。
-    private var unknownPolls = 0
-    private var missingPolls = 0
     /// 连续多少轮报告会话消失才判失败（面板每 3s 轮询一次，约 30s 静默）。
     static let missingSessionPolls = 10
 
-    private var phase: Phase = .idle
-    /// 启动期间就要求取消：等 applyStart 一有会话就兑现；每次启动前清零。
-    private var cancelRequested = false
+    /// 正在等的任务（taskID -> Active）。同一队列最多一条，不同队列可以同时有。
+    private var actives: [String: Active] = [:]
+    /// 正在建会话 / 发提示词的任务（后台回调还没回来）。
+    private var starting: Set<String> = []
+    /// 正在读汇报 / 收尾的任务。
+    private var finishing: Set<String> = []
+    /// 启动期间就要求取消：等 applyStart 一有会话就兑现；每次启动前清掉该任务。
+    private var cancelRequested: Set<String> = []
 
-    /// 「阶段级启动」的过滤（design A3 / D18）：只跑该阶段的任务，跑完后暂停队列，
-    /// 不自动接着跑别的阶段。nil = 事项级（默认），不看阶段。
+    /// 「阶段级启动」的过滤（design A3 / D18）：只跑该阶段的任务，跑完后暂停**这次
+    /// 启动的那条队列**，不自动接着跑别的阶段。nil = 事项级（默认），不看阶段。
     private(set) var stageFilter: WorkstreamStage? = nil
+    /// 阶段级启动跑的是哪条队列。收尾只暂停它——绝不再用 `activeQueue()` 现猜
+    /// （那会把别的事项正在跑的队列暂停掉，用户 2026-12-09 的日志：启动 WS-000002
+    /// 的规划阶段，收尾却暂停了 WS-000001 的队列）。
+    private var stageRunQueueID: String? = nil
 
     /// task id -> 真正收到过提示词的会话（P5 重试续跑）。建了会话但 prompt 失败的
     /// 故意不记：续跑到它会继续一段空对话。只在内存里——重启后安全回退新会话。
@@ -223,9 +226,9 @@ final class WorkstreamsRunner {
     /// 点了重试、尚未启动的任务（P5）。是显式标记，不是「看 sessionId」。
     private var pendingRetries: Set<String> = []
 
-    /// 已经汇总过的「事项 + 阶段」（会话模型的阶段批量去重）。同阶段下一批任务
-    /// 启动时清掉，于是「这个阶段又跑了一轮」还会再汇总一次。
-    private var summarizedStages: Set<String> = []
+    /// 已经汇总过「事项全部完成」的事项。该事项又启动新任务时清掉，于是下一轮
+    /// 全部完成还会再汇总一次（去重只针对同一次收尾）。
+    private var summarizedWorkstreams: Set<String> = []
 
     /// 一条任务可运行的时长上限，超时取消其会话。
     static let defaultTimeout: TimeInterval = 60 * 60
@@ -242,17 +245,17 @@ final class WorkstreamsRunner {
     }
 
     var isBusy: Bool {
-        if case .idle = phase { return false }
-        return true
+        !actives.isEmpty || !starting.isEmpty || !finishing.isEmpty
     }
 
+    /// 一条正在跑（或正在启动 / 收尾）的任务，供「当前在忙什么」这类单值展示。
+    /// 多条并行时返回第一条（按 taskID 稳定排序），不要把调度建立在它上面。
     var runningTaskID: String? {
-        switch phase {
-        case .starting(let id), .finishing(let id): return id
-        case .active(let active): return active.taskID
-        case .idle: return nil
-        }
+        actives.keys.sorted().first ?? starting.sorted().first ?? finishing.sorted().first
     }
+
+    /// 当前在跑的任务数（每条队列至多一条）。
+    var runningTaskCount: Int { actives.count }
 
     /// 正在被处理的任务所在队列（没在跑时 nil）：面板用它标「活跃」。
     var runningQueueID: String? {
@@ -269,83 +272,127 @@ final class WorkstreamsRunner {
     /// 换一块板（从磁盘加载后）。什么都不自动启动：重启必须显式「继续」。
     func adopt(_ board: WSBoard) {
         self.board = board
-        phase = .idle
+        actives.removeAll()
+        starting.removeAll()
+        finishing.removeAll()
+        cancelRequested.removeAll()
     }
 
     /// 重启恢复：曾 running 的任务不可能还在跑，active 队列暂停。
     @discardableResult
     func reconcileAfterRestart() -> (interrupted: [String], pausedQueues: [String]) {
         let result = board.reconcileAfterRestart(interruptedError: WSFailure.interrupted.rawValue)
-        phase = .idle
+        actives.removeAll()
+        starting.removeAll()
+        finishing.removeAll()
+        cancelRequested.removeAll()
         persist()
         return result
     }
 
     // MARK: - 定时器入口
 
-    /// 走一步。只要还有任务在飞就返回 true。
+    /// 走一步：推进每一条运行中的任务，再给每条空闲的 active 队列补下一条。
+    /// 只要还有任务在飞就返回 true。
     @discardableResult
     func step(now: Date = Date()) -> Bool {
-        switch phase {
-        case .starting, .finishing:
-            return true
+        // 先快照：advance 里的 applyFinish 会改 actives。
+        for taskID in Array(actives.keys) {
+            guard let active = actives[taskID] else { continue }
+            advance(active, now: now)
+        }
+        _ = pump(now: now)
+        return isBusy
+    }
+
+    /// 推进一条运行中的任务（会话还活着 / 结束 / 答不上来 / 消失）。
+    private func advance(_ initial: Active, now: Date) {
+        guard var active = actives[initial.taskID] else { return }
+        switch env.sessionState(active.sessionId) {
+        case .running:
+            active.unknownPolls = 0
+            active.missingPolls = 0
+            actives[active.taskID] = active
+            if now.timeIntervalSince(active.startedAt) > timeout {
+                env.log("workstreams: " + active.taskID + " timed out after "
+                        + String(Int(timeout)) + "s")
+                _ = env.cancelSession(active.sessionId)
+                // 失败一律走 applyFinish：完成 / 失败 / 待确认的汇总回报只有一处。
+                applyFinish(taskID: active.taskID, outcome: .failed(.timeout), now: now)
+            }
         case .idle:
-            _ = pump(now: now)
-            return isBusy
-        case .active(let active):
-            switch env.sessionState(active.sessionId) {
-            case .running:
-                unknownPolls = 0
-                missingPolls = 0
-                if now.timeIntervalSince(active.startedAt) > timeout {
-                    env.log("workstreams: " + active.taskID + " timed out after "
-                            + String(Int(timeout)) + "s")
-                    _ = env.cancelSession(active.sessionId)
-                    // 失败一律走 applyFinish：完成 / 失败 / 待确认的汇总回报只有一处。
-                    applyFinish(taskID: active.taskID, outcome: .failed(.timeout), now: now)
-                }
-                return isBusy
-            case .idle:
-                // dsh 列出会话且说它结束了：任务结束。
-                finish(active: active, now: now)
-                return isBusy
-            case .unknown:
-                // dsh 答不上来（RPC 失败 / 服务忙）。不假设任何事，下个 tick 再问。
-                missingPolls = 0
-                if unknownPolls % 10 == 0 {
-                    env.log("workstreams: " + active.taskID
-                            + " — dsh could not report on its session; still waiting")
-                }
-                unknownPolls += 1
-                return isBusy
-            case .missing:
-                // dsh 根本不在列表里：侧栏删除，或服务重启。只有持续缺席才算失败。
-                unknownPolls = 0
-                missingPolls += 1
-                if missingPolls >= WorkstreamsRunner.missingSessionPolls {
-                    env.log("workstreams: " + active.taskID + " — its session is gone from dsh after "
-                            + String(missingPolls) + " polls")
-                    applyFinish(taskID: active.taskID, outcome: .failed(.sessionGone), now: now)
-                }
-                return isBusy
+            // dsh 列出会话且说它结束了：任务结束。
+            finish(active: active, now: now)
+        case .unknown:
+            // dsh 答不上来（RPC 失败 / 服务忙）。不假设任何事，下个 tick 再问。
+            active.missingPolls = 0
+            if active.unknownPolls % 10 == 0 {
+                env.log("workstreams: " + active.taskID
+                        + " — dsh could not report on its session; still waiting")
+            }
+            active.unknownPolls += 1
+            actives[active.taskID] = active
+        case .missing:
+            // dsh 根本不在列表里：侧栏删除，或服务重启。只有持续缺席才算失败。
+            active.unknownPolls = 0
+            active.missingPolls += 1
+            if active.missingPolls >= WorkstreamsRunner.missingSessionPolls {
+                env.log("workstreams: " + active.taskID + " — its session is gone from dsh after "
+                        + String(active.missingPolls) + " polls")
+                applyFinish(taskID: active.taskID, outcome: .failed(.sessionGone), now: now)
+            } else {
+                actives[active.taskID] = active
             }
         }
     }
 
     // MARK: - 启动
 
-    /// 串行槽空闲时启动下一条可启动的任务，返回其 id。
+    /// 把每条队列各自的「下一条」都启动起来（每条队列内仍严格串行），返回第一条
+    /// 启动的任务 id。
     ///
     /// 被 retry() 标记的任务（pendingRetries）可以 CONTINUE 上一轮的会话；其它
     /// pump（skip / 队列推进 / 首次启动）一律开新会话。
+    ///
+    /// 阶段级启动（stageFilter 非 nil）只跑该阶段的任务；该阶段在**这次启动的队列**
+    /// 里没有候选时收尾：清掉过滤、暂停那条队列（别的队列不受影响）。
     @discardableResult
     func pump(now: Date = Date()) -> String? {
-        guard case .idle = phase else { return nil }
-        guard let taskID = board.nextStartable(stage: stageFilter), let task = board.task(taskID) else {
-            // A stage-level run ends when no task of that stage is left: pause the
-            // queue so the other stages do not start on their own (design A3 / D18).
-            endStageRunIfNeeded()
-            return nil
+        var first: String? = nil
+        while true {
+            var candidates: [String] = []
+            if let stage = stageFilter, let queueID = stageRunQueueID {
+                // 阶段级启动只限制**这条队列**：别的队列照常并行推进。
+                if let id = board.nextStartable(inQueue: queueID, stage: stage) {
+                    candidates.append(id)
+                }
+                for id in board.startableTaskIDs(stage: nil) where board.task(id)?.queueId != queueID {
+                    candidates.append(id)
+                }
+            } else {
+                candidates = board.startableTaskIDs(stage: nil)
+            }
+            if candidates.isEmpty {
+                // A stage-level run ends when no task of that stage is left in its queue:
+                // pause THAT queue so the other stages do not start on their own.
+                if endStageRunIfNeeded() { continue }
+                break
+            }
+            for taskID in candidates {
+                guard let task = board.task(taskID) else { continue }
+                start(task, now: now)
+                if first == nil { first = taskID }
+            }
+        }
+        return first
+    }
+
+    /// 启动一条任务（不阻塞：会话创建 / 提示词在 env.perform 的后台线程里）。
+    private func start(_ task: WSTaskItem, now: Date) {
+        let taskID = task.id
+        // 已经在这条任务上（并发 pump 重入）就不再启动第二次。
+        guard !starting.contains(taskID), actives[taskID] == nil, !finishing.contains(taskID) else {
+            return
         }
         let queue = task.queueId.flatMap { board.queue($0) }
         let title = task.title
@@ -363,14 +410,11 @@ final class WorkstreamsRunner {
         let previousSession = task.sessionId
         let promptedSessionsNow = promptedSessions
 
-        phase = .starting(taskID)
-        cancelRequested = false
-        unknownPolls = 0
-        missingPolls = 0
-        // 这个阶段又有任务跑了：清掉上一批的汇总标记，下一批结束后再汇总一次。
-        if let workstream = board.workstreamID(ofTask: taskID),
-           let stage = board.stage(ofTask: taskID) {
-            summarizedStages.remove(WSSummary.stageKey(workstream: workstream, stage: stage))
+        starting.insert(taskID)
+        cancelRequested.remove(taskID)
+        // 这个事项又有任务跑了：清掉「全部完成」的汇总标记，下一轮完成再汇总一次。
+        if let workstream = board.workstreamID(ofTask: taskID) {
+            summarizedWorkstreams.remove(workstream)
         }
         board.markRunning(taskID, at: now)
         // 本次尝试的完成 marker（P1）：随提示词注入并记在任务 / local.json 上。
@@ -421,27 +465,41 @@ final class WorkstreamsRunner {
         }, {
             self.applyStart(taskID: taskID, result: startResult, now: now)
         })
-        return taskID
     }
 
-    /// 阶段级启动跑完后收尾：清掉过滤并暂停队列，避免自动接着跑别的阶段。
-    private func endStageRunIfNeeded() {
-        guard let stage = stageFilter else { return }
+    /// 阶段级启动跑完后收尾：清掉过滤并只暂停**这次启动的队列**，避免自动接着跑
+    /// 别的阶段。返回是否真的收尾了一次（pump 据此再找别的队列的候选）。
+    @discardableResult
+    private func endStageRunIfNeeded() -> Bool {
+        guard let stage = stageFilter else { return false }
+        // 阶段任务还在跑：这一轮没结束（pump 现在每条队列都可能被调用，不再有
+        // 「idle 才 pump」的保护）。
+        if let queueID = stageRunQueueID, let queue = board.queue(queueID),
+           queue.taskIds.contains(where: { board.task($0)?.state == .running }) {
+            return false
+        }
         stageFilter = nil
-        if let queue = board.activeQueue() {
+        let targetID = stageRunQueueID
+        stageRunQueueID = nil
+        guard let queueID = targetID, let queue = board.queue(queueID) else {
+            env.log("workstreams: " + stage.rawValue + " stage run finished (no queue to pause)")
+            return true
+        }
+        // 只暂停还在跑的队列：已经 done / paused / closed 的队列不动。
+        if queue.state == .active {
             _ = board.pauseQueue(queue.id)
             persist()
             env.log("workstreams: " + stage.rawValue + " stage run finished; queue " + queue.id + " paused")
         }
+        return true
     }
 
     private func applyStart(taskID: String, result: StartResult, now: Date) {
-        phase = .idle
+        starting.remove(taskID)
         switch result {
         case .started(let sessionId):
-            if cancelRequested {
+            if cancelRequested.remove(taskID) != nil {
                 // 启动期间用户要求取消：会话已存在，取消它而不是让代理继续跑。
-                cancelRequested = false
                 _ = env.cancelSession(sessionId)
                 board.local.sessions[taskID] = sessionId
                 if let i = board.index(ofTask: taskID) { board.tasks[i].sessionId = sessionId }
@@ -453,8 +511,8 @@ final class WorkstreamsRunner {
             }
             promptedSessions[taskID] = sessionId
             let queueID = board.task(taskID)?.queueId
-            phase = .active(Active(taskID: taskID, queueID: queueID, sessionId: sessionId,
-                                   startedAt: now, marker: board.task(taskID)?.completionMarker))
+            actives[taskID] = Active(taskID: taskID, queueID: queueID, sessionId: sessionId,
+                                     startedAt: now, marker: board.task(taskID)?.completionMarker)
             board.local.sessions[taskID] = sessionId
             if let i = board.index(ofTask: taskID) { board.tasks[i].sessionId = sessionId }
             env.log("workstreams: " + taskID + " running in " + sessionId)
@@ -475,7 +533,8 @@ final class WorkstreamsRunner {
     private func finish(active: Active, now: Date) {
         let taskID = active.taskID
         let marker = active.marker
-        phase = .finishing(taskID)
+        actives.removeValue(forKey: taskID)
+        finishing.insert(taskID)
         var report: String? = nil
         // 没有 marker 的是 legacy 路径：不设门槛；有 marker 必须由本次 turn 最后一行回显。
         var verified = (marker == nil)
@@ -502,7 +561,9 @@ final class WorkstreamsRunner {
 
     private func applyFinish(taskID: String, outcome: FinishOutcome, now: Date,
                              report: String? = nil, reviewReason: String? = nil) {
-        phase = .idle
+        actives.removeValue(forKey: taskID)
+        starting.remove(taskID)
+        finishing.remove(taskID)
         switch outcome {
         case .done:
             board.markDone(taskID, report: report, at: now)
@@ -522,15 +583,16 @@ final class WorkstreamsRunner {
 
     // MARK: - 汇总回主场会话（会话模型：事项 = 主场会话 + 任务会话）
 
-    /// applyFinish 之后回报事项的主场会话：
+    /// applyFinish 之后回报事项的主场会话（用户 2026-12-10：任务完成、全部完成都不反馈）：
     ///
-    ///   - **例外即时**：失败 / 待确认立刻汇总（不等阶段收尾——队列已暂停，阶段可能
-    ///     永远收不了尾）；
-    ///   - **阶段批量**：完成时若该阶段的任务都结束了，汇总整批一次；同阶段下一批
-    ///     任务启动时重置标记（pump），所以重跑一轮还会再汇总。
+    ///   - **任务完成**：每完成一条任务就回报一次（不再等整个阶段——阶段可能永远
+    ///     凑不齐，人也就永远收不到反馈）；
+    ///   - **事项完成**：该事项的任务全部结束时，改成一条「事项完成」汇总（列全部任务），
+    ///     不再额外发单条，避免最后一次重复；同一轮只发一次，事项再启动新任务时重置；
+    ///   - **例外即时**：失败 / 待确认立刻回报（队列已暂停，不等任何收尾）。
     ///
-    /// 没有 workstreamId（旧任务 / 手工任务）不汇总；发到哪条会话由回调方决定，
-    /// 面板在无绑定会话时不发。文案是纯函数（WSSummary），这里是触发点。
+    /// 没有 workstreamId（旧任务 / 手工任务）不汇总；发到哪条会话由回调方决定。
+    /// 文案是纯函数（WSSummary），这里是触发点。
     private func emitSummary(taskID: String, outcome: FinishOutcome) {
         guard env.onSummary != nil,
               let workstream = board.workstreamID(ofTask: taskID), !workstream.isEmpty,
@@ -545,17 +607,23 @@ final class WorkstreamsRunner {
             env.log("workstreams: " + taskID + " — exception summary for " + workstream
                     + " queued for its home session")
         case .done:
-            guard let stage = stage else { return }
-            let key = WSSummary.stageKey(workstream: workstream, stage: stage)
-            guard !summarizedStages.contains(key),
-                  board.stageFinished(forWorkstream: workstream, stage: stage) else { return }
-            summarizedStages.insert(key)
-            let tasks = board.tasks(forWorkstream: workstream, stage: stage).map(WSSummaryTask.init)
-            let summary = WSSummary(kind: .stageBatch, workstreamID: workstream, stage: stage,
-                                    tasks: tasks, facts: facts)
-            env.onSummary?(summary)
-            env.log("workstreams: stage " + stage.rawValue + " of " + workstream
-                    + " finished (" + String(tasks.count) + " task(s)) — summary queued for its home session")
+            let workstreamTasks = board.tasks(forWorkstream: workstream)
+            let allFinished = !workstreamTasks.isEmpty
+                && workstreamTasks.allSatisfy { $0.state.isFinished }
+            if allFinished, !summarizedWorkstreams.contains(workstream) {
+                summarizedWorkstreams.insert(workstream)
+                let summary = WSSummary(kind: .workstream, workstreamID: workstream, stage: stage,
+                                        tasks: workstreamTasks.map(WSSummaryTask.init), facts: facts)
+                env.onSummary?(summary)
+                env.log("workstreams: " + workstream + " all tasks finished ("
+                        + String(workstreamTasks.count) + ") — summary queued for its home session")
+            } else {
+                let summary = WSSummary(kind: .task, workstreamID: workstream, stage: stage,
+                                        tasks: [WSSummaryTask(task)], facts: facts)
+                env.onSummary?(summary)
+                env.log("workstreams: " + taskID + " — task summary for " + workstream
+                        + " queued for its home session")
+            }
         }
     }
 
@@ -683,14 +751,15 @@ final class WorkstreamsRunner {
         return ok
     }
 
-    /// 开始 / 继续一条队列。
     /// 开始 / 继续一条队列。`stage` 非空 = 阶段级启动（design A3 / D18）：只跑该阶段
-    /// 的任务，跑完后自动暂停队列；nil = 事项级，按 FIFO 跑完整条队列。
+    /// 的任务，跑完后自动暂停**这条**队列；nil = 事项级，按 FIFO 跑完整条队列。
+    /// 启动一条队列不会影响别的队列上正在跑的任务（事项级并行）。
     @discardableResult
     func startQueue(_ queueID: String, stage: WorkstreamStage? = nil) -> Bool {
         let ok = board.resumeQueue(queueID)
         if ok {
             stageFilter = stage
+            stageRunQueueID = stage == nil ? nil : queueID
             persist()
             _ = pump()
         }
@@ -768,27 +837,29 @@ final class WorkstreamsRunner {
         return ok
     }
 
-    /// 取消正在跑的任务：取消会话，保留记录，暂停队列。
+    /// 取消正在跑的任务：取消会话，保留记录，暂停各自队列。多条并行时全部取消。
     @discardableResult
     func cancelRunning() -> WSCancelOutcome {
-        switch phase {
-        case .active(let active):
-            _ = env.cancelSession(active.sessionId)
-            phase = .idle
-            board.markCancelled(active.taskID)
+        if !actives.isEmpty {
+            for taskID in Array(actives.keys) {
+                guard let active = actives.removeValue(forKey: taskID) else { continue }
+                _ = env.cancelSession(active.sessionId)
+                board.markCancelled(taskID)
+                env.log("workstreams: " + taskID + " cancelled")
+            }
             persist()
-            env.log("workstreams: " + active.taskID + " cancelled")
             _ = pump()
             return .cancelled
-        case .starting(let taskID):
-            cancelRequested = true
+        }
+        if let taskID = starting.sorted().first {
+            cancelRequested.insert(taskID)
             env.log("workstreams: cancel requested while " + taskID + " was starting")
             return .deferred
-        case .finishing:
-            return .finishing
-        case .idle:
-            return .idle
         }
+        if !finishing.isEmpty {
+            return .finishing
+        }
+        return .idle
     }
 
     // MARK: - 事项启动 = 当前阶段的队列

@@ -716,6 +716,21 @@ for key in workstreams.split workstreams.split.started workstreams.split.continu
     exit 1
   fi
 done
+# 绑定必须扛得住 runner 的整份落盘（2026-12-10：第二次拆分莫名其妙新建会话）。
+if ! grep -qF 'disk.workstreamSessions' "$SRC2/WorkstreamsQueues.swift"; then
+  echo "FAIL: WSStore.save must merge the on-disk workstreamSessions (runner must not clobber bindings)" >&2
+  exit 1
+fi
+# 无绑定时应优先复用当前会话，而不是先新建。
+if ! grep -qF 'func sessionMatchesWorkspace' "$MAIN" \
+   || ! grep -qF 'sessionMatchesWorkspace(current, workspace: workspace, port: port)' "$MAIN"; then
+  echo "FAIL: the split flow must try the current session (same workspace) before creating one" >&2
+  exit 1
+fi
+if ! grep -qF 'an out-of-band binding survives the runner' runner-tests.swift; then
+  echo "FAIL: the binding-durability regression test is missing" >&2
+  exit 1
+fi
 echo "workstream session binding / split guard ok"
 
 echo "--- 拆分任务 guard (UX: main-card button targets the first unprocessed stage) ---"
@@ -908,14 +923,15 @@ fi
 echo "创建任务抽屉 guard ok"
 
 
-echo "--- home summary guard (任务会话 → 主场会话：阶段批量 + 例外即时) ---"
+echo "--- home summary guard (任务会话 → 主场会话：任务完成 / 事项完成 / 例外即时) ---"
 SUMMARY="$SRC2/WorkstreamsSummary.swift"
 if [ ! -f "$SUMMARY" ]; then
   echo "FAIL: WorkstreamsSummary.swift is missing" >&2
   exit 1
 fi
 for sym in 'struct WSSummary' 'enum WSSummaryKind' 'struct WSSummaryFacts' \
-           'struct WSSummaryTask' 'func stageKey(' 'func homeSession(' 'func stageFinished('; do
+           'struct WSSummaryTask' 'func workstreamKey(' 'func homeSession(' 'func stageFinished(' \
+           'func tasks(forWorkstream workstream: String)'; do
   if ! grep -qF "$sym" "$SUMMARY"; then
     echo "FAIL: WorkstreamsSummary.swift is missing $sym" >&2
     exit 1
@@ -928,10 +944,11 @@ for needle in '状态：' '汇报：' 'PR：' '提交：' '不代表人已确认
     exit 1
   fi
 done
-# runner：applyFinish 之后触发；例外即时 + 阶段批量去重；失败路径一律走 applyFinish。
+# runner：applyFinish 之后触发；任务完成逐条 + 事项完成去重；失败路径一律走 applyFinish。
 RUNNER="$SRC2/WorkstreamsRunner.swift"
-for needle in 'summaryFacts:' 'onSummary:' 'summarizedStages' \
-              'emitSummary(taskID: taskID, outcome: outcome)' 'stageFinished(forWorkstream:'; do
+for needle in 'summaryFacts:' 'onSummary:' 'summarizedWorkstreams' \
+              'emitSummary(taskID: taskID, outcome: outcome)' \
+              'WSSummary(kind: .task' 'WSSummary(kind: .workstream'; do
   if ! grep -qF "$needle" "$RUNNER"; then
     echo "FAIL: WorkstreamsRunner.swift is missing $needle" >&2
     exit 1
@@ -957,11 +974,12 @@ if ! grep -A18 'private func sendSummary(' "$PANEL" | grep -qF 'WorkstreamsSumma
   echo "FAIL: sendSummary must resolve the home session before sending (no binding = no send)" >&2
   exit 1
 fi
-# 测试覆盖触发时机与文案（阶段批量 / 例外 / 无绑定）。
-for needle in 'home summary: stage batch once, exceptions immediate' \
+# 测试覆盖触发时机与文案（任务完成 / 事项完成 / 例外 / 无绑定）。
+for needle in 'home summary: every finished task reports, all done reports once' \
               'home summary: a failed task summarizes immediately (exception)' \
               'home summary: needsReview summarizes immediately (exception)' \
               'home session lookup: no binding = do not send' \
+              'home summary: only workstream tasks are summarized; a rerun reports again' \
               'text carries the PR fact' 'text carries the commit fact'; do
   if ! grep -qF "$needle" runner-tests.swift; then
     echo "FAIL: runner-tests.swift is missing the summary coverage: $needle" >&2
@@ -1013,5 +1031,36 @@ for needle in 'planning` / `design` / `task` / `acceptance`' 'not-accepted' \
   fi
 done
 echo "4-stage + delivery-operation guard ok"
+
+echo "--- 下一步引导 guard (2026-12-10: 每个阶段都给人具体的下一步) ---"
+# 卡片与状态栏都读同一套派生命题：首个未处理阶段 + 它的运行态 → 具体动作。
+if ! grep -qF 'func wsNextStep(runState:' "$SRC2/WorkstreamsUI.swift" \
+   || ! grep -qF 'enum WSNextStep' "$SRC2/WorkstreamsUI.swift" \
+   || ! grep -qF 'var nextStep: WSNextStep' "$SRC2/WorkstreamsUI.swift"; then
+  echo "FAIL: WorkstreamsUI.swift is missing the derived next-step model" >&2
+  exit 1
+fi
+if ! grep -qF 'workstreams.next.label' "$MAIN"; then
+  echo "FAIL: main.swift is missing the workstreams.next.label L10n key" >&2
+  exit 1
+fi
+for key in workstreams.next.split workstreams.next.confirm workstreams.next.blocked \
+           workstreams.next.running workstreams.next.done; do
+  if ! grep -qF "$key" "$MAIN" || ! grep -qF "$key" "$SRC2/WorkstreamsUI.swift"; then
+    echo "FAIL: the next-step key $key is missing from main.swift or WorkstreamsUI.swift" >&2
+    exit 1
+  fi
+done
+if ! grep -qF 'model.nextStepKey' "$PANEL" \
+   || ! grep -qF 'workstreams.next.label' "$PANEL"; then
+  echo "FAIL: the primary card must render the next-step guidance line" >&2
+  exit 1
+fi
+if ! grep -qF 'func nextStepText(' "$PANEL" \
+   || [ "$(grep -c 'nextStepText(' "$PANEL")" -lt 3 ]; then
+  echo "FAIL: the panel must echo the next step after confirm / start" >&2
+  exit 1
+fi
+echo "next-step guidance guard ok"
 
 echo "workstreams-panel tests passed"
