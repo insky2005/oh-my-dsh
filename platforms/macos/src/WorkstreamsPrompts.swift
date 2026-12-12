@@ -242,7 +242,7 @@ enum WorkstreamHandoff {
             ]
         case .produceDesign:
             return [
-                "设计文档写在 `docs/design/**`，Q 表逐条列出待确认问题。",
+                "用 `POST /api/workstreams/plan`（`heading: \"## 设计\"`）把设计段写回卡片：段内列 `docs/design/**` 的真实路径与 Q 表，已定的 Q 标「已确认」、不留未关闭项；不直接改 `.dsh` 文件。",
                 "只写设计，不写实现（实现属执行阶段）。",
             ]
         case .splitTasks:
@@ -252,7 +252,7 @@ enum WorkstreamHandoff {
             let warning = raw == "task" ? "**不要传其它阶段的原始值**" : "**不要传 `task`**"
             return [
                 "用 `POST /api/workstreams/task/create` 建**等待态阶段任务**：`stage` 必须传上面括号里的原始值 `" + raw + "`（`planning` / `design` / `task` / `acceptance`），" + warning + "；调用示例 body `{\"id\":\"" + cardID + "\",\"stage\":\"" + raw + "\",\"titles\":[\"…\"],\"session\":\"$DSH_SESSION_ID\"}`。",
-                "阶段任务带 `stage`，追加到该事项唯一队列；**只建不启动**，拆分是人工确认门、**不自签**，人在面板确认后才 `queue/start`。",
+                "阶段任务带 `stage`，追加到该事项唯一队列；**只建不启动**，拆分是人工确认门、**不自签**，人在面板确认后才 `queue/start`；任务产出必须回写卡片对应阶段段（规划 / 设计 / 验收），否则阶段会因证据不足阻塞。",
             ]
         case .startImplementation:
             return [
@@ -261,7 +261,7 @@ enum WorkstreamHandoff {
             ]
         case .verify:
             return [
-                "用 `POST /api/workstreams/covered` 记录覆盖点（paths + base / head 锚变更）；不直接改 `.dsh` 文件。",
+                "用 `POST /api/workstreams/covered` 记录覆盖点（paths + base / head 锚变更），再用 `POST /api/workstreams/plan`（`heading: \"## 验收\"`）把验收记录写回卡片；不直接改 `.dsh` 文件。",
                 "必须由人 sign-off，agent 不自签。",
             ]
         }

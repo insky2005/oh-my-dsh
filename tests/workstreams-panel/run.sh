@@ -384,6 +384,21 @@ if ! grep -qE 'func createStageQueue\(' "$SRC2/WorkstreamsRunner.swift"; then
   echo "FAIL: the runner is missing the panel entry point createStageQueue" >&2
   exit 1
 fi
+# 阶段证据的写回归属（2026-12-11）：设计 / 验收的机检门读卡片段，提示词必须要求
+# 经 /api/workstreams/plan 回写，否则任务全部 done 也会因 evidenceMissing 永久阻塞。
+for needle in '/api/workstreams/plan' '## 设计' '## 验收' '回写卡片对应阶段段' 'docs/design/**' '已确认'; do
+  if ! grep -qF "$needle" "$PROMPTS"; then
+    echo "FAIL: the stage prompt is missing the evidence write-back token: $needle" >&2
+    exit 1
+  fi
+done
+for needle in 'writes the design section back' 'writes the acceptance section back' \
+              'tasks must write their stage section back'; do
+  if ! grep -qF "$needle" prompt-tests.swift; then
+    echo "FAIL: the prompt write-back regression test is missing: $needle" >&2
+    exit 1
+  fi
+done
 echo "workstreams stage prompt guard ok"
 
 echo "--- stage task create / queue start wiring guard (A3 / A14 / D16-D19) ---"
