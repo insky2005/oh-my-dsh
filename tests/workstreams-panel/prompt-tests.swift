@@ -144,6 +144,11 @@ do {
     contains(p, "只写设计", "does not write the implementation")
     contains(p, "不写实现", "states 不写实现")
     contains(p, "停下请人确认设计", "stops for human confirmation")
+    // 设计阶段的完成证据读卡片 `## 设计` 段：提示词必须要求回写，否则文档写了也永远阻塞。
+    contains(p, "/api/workstreams/plan", "writes the design section back through the plan route")
+    contains(p, "heading: \"## 设计\"", "names the ## 设计 heading")
+    contains(p, "docs/design/**", "the section must reference real design-doc paths")
+    contains(p, "已确认", "closed Q entries are marked 已确认")
 }
 
 section("task split: waiting stage tasks via the panel API, never auto-start")
@@ -187,6 +192,9 @@ do {
     contains(p, "sign-off", "requires human sign-off")
     contains(p, "不自签", "the agent does not self-sign")
     contains(p, "/api/workstreams/covered", "records covered through the write route")
+    // 验收门同时读 `## 验收` 段 + covered：提示词两项都要写回。
+    contains(p, "/api/workstreams/plan", "writes the acceptance section back through the plan route")
+    contains(p, "heading: \"## 验收\"", "names the ## 验收 heading")
 }
 
 
@@ -386,6 +394,8 @@ do {
     contains(p, "只建不启动", "only creates, never starts")
     contains(p, "不自签", "the agent never self-signs the split")
     contains(p, "停下请人确认拆分合理", "stops for human confirmation")
+    // 拆分时就提醒：任务产出必须回写阶段段，否则阶段会因证据不足阻塞。
+    contains(p, "回写卡片对应阶段段", "tasks must write their stage section back to the card")
     notContains(p, "/task-todo", "never points at the tasks panel's skill")
     // 回归：规划阶段拆分必须点名原始值 planning，且不诱导 task（bug: 拆分任务传 stage=task）。
     let planningSplit = WorkstreamHandoff.splitPrompt(card: makeCard(stage: .planning), stage: .planning)
