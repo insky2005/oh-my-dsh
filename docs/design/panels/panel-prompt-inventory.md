@@ -119,7 +119,7 @@ WS-000007「阶段提示词」@.dsh/workstreams/WS-000007.md
 
 注意：
 - 用 `POST /api/workstreams/task/create` 建**等待态阶段任务**：`stage` 必须传上面括号里的原始值 `planning`（`planning` / `design` / `task` / `acceptance`），**不要传 `task`**；调用示例 body `{"id":"WS-000007","stage":"planning","titles":["…"],"session":"$DSH_SESSION_ID"}`。
-- 阶段任务带 `stage`，追加到该事项唯一队列；**只建不启动**，拆分是人工确认门、**不自签**，人在面板确认后才 `queue/start`。
+- 阶段任务带 `stage`，追加到该事项唯一队列；**只建不启动**，拆分是人工确认门、**不自签**，人在面板确认后才 `queue/start`；任务产出必须回写卡片对应阶段段（规划 / 设计 / 验收），否则阶段会因证据不足阻塞。
 - 改事项卡片一律走 `/api/workstreams/*`（`workstream-panel` 技能），**不直接改 `.dsh` 文件**；阶段任务走 `POST /api/workstreams/task/create`（任务带 `stage`）、`POST /api/workstreams/queue/start` 启动；回边合法但必须留痕，跳过 / 裁剪在「规划」声明；只拆不胀，范围外的新发现回需求池；终态是派生谓词（不写 `closed` / `outcome`）；不改其它会话的在途文件。
 ```
 
@@ -135,7 +135,7 @@ WS-000007「阶段提示词」@.dsh/workstreams/WS-000007.md
 在 `docs/design/**` 写本事项的设计文档，把待确认问题列成 Q 表；只写设计、不写实现，写完停下请人确认设计。
 
 注意：
-- 设计文档写在 `docs/design/**`，Q 表逐条列出待确认问题。
+- 用 `POST /api/workstreams/plan`（`heading: "## 设计"`）把设计段写回卡片：段内列 `docs/design/**` 的真实路径与 Q 表，已定的 Q 标「已确认」、不留未关闭项；不直接改 `.dsh` 文件。
 - 只写设计，不写实现（实现属执行阶段）。
 - 改事项卡片一律走 `/api/workstreams/*`（`workstream-panel` 技能），**不直接改 `.dsh` 文件**；阶段任务走 `POST /api/workstreams/task/create`（任务带 `stage`）、`POST /api/workstreams/queue/start` 启动；回边合法但必须留痕，跳过 / 裁剪在「规划」声明；只拆不胀，范围外的新发现回需求池；终态是派生谓词（不写 `closed` / `outcome`）；不改其它会话的在途文件。
 ```
@@ -184,14 +184,14 @@ WS-000007「阶段提示词」@.dsh/workstreams/WS-000007.md
 # 出设计（design）
 在 `docs/design/**` 写本事项的设计文档，把待确认问题列成 Q 表；只写设计、不写实现，写完停下请人确认设计。
 注意：
-- 设计文档写在 `docs/design/**`，Q 表逐条列出待确认问题。
+- 用 `POST /api/workstreams/plan`（`heading: "## 设计"`）把设计段写回卡片：段内列 `docs/design/**` 的真实路径与 Q 表，已定的 Q 标「已确认」、不留未关闭项；不直接改 `.dsh` 文件。
 - 只写设计，不写实现（实现属执行阶段）。
 
 # 拆分任务（任意阶段，`<raw>` = 该阶段原始值）
 把「<阶段>」阶段要做的事拆成等待态阶段任务，建完停下请人确认拆分合理。
 注意：
 - 用 `POST /api/workstreams/task/create` 建**等待态阶段任务**：`stage` 必须传上面括号里的原始值 `<raw>`（`planning` / `design` / `task` / `acceptance`），非 task 阶段写「**不要传 `task`**」、task 阶段写「**不要传其它阶段的原始值**」；调用示例 body `{"id":"<WS-ID>","stage":"<raw>","titles":["…"],"session":"$DSH_SESSION_ID"}`。
-- 阶段任务带 `stage`，追加到该事项唯一队列；**只建不启动**，拆分是人工确认门、**不自签**，人在面板确认后才 `queue/start`。
+- 阶段任务带 `stage`，追加到该事项唯一队列；**只建不启动**，拆分是人工确认门、**不自签**，人在面板确认后才 `queue/start`；任务产出必须回写卡片对应阶段段（规划 / 设计 / 验收），否则阶段会因证据不足阻塞。
 
 # 启动实施（task）
 在已确认的边界内启动本阶段实施：改代码、跑测试、commit，做完停下请人验收。
@@ -202,7 +202,7 @@ WS-000007「阶段提示词」@.dsh/workstreams/WS-000007.md
 # 校验（acceptance）
 跑回归门与机检证据、记录覆盖点，然后停下请人 sign-off。
 注意：
-- 用 `POST /api/workstreams/covered` 记录覆盖点（paths + base / head 锚变更）；不直接改 `.dsh` 文件。
+- 用 `POST /api/workstreams/covered` 记录覆盖点（paths + base / head 锚变更），再用 `POST /api/workstreams/plan`（`heading: "## 验收"`）把验收记录写回卡片；不直接改 `.dsh` 文件。
 - 必须由人 sign-off，agent 不自签。
 ```
 
@@ -268,7 +268,7 @@ WS-000007「阶段提示词」@.dsh/workstreams/WS-000007.md
 1. **三套提示词各有单一来源，但此前没有统一清单**——本文件补上；三处来源分别落在 `RequirementsCore`、`WorkstreamsPrompts`（+ `WorkstreamsDelivery` / `WSPrompts`）、`TaskPrompts`。
 2. **阶段命名歧义（已修）**：事项阶段枚举是 `task`、中文叫「执行」，而路由叫 `task/create`、动作叫「拆分任务」——agent 极易把 `stage` 传成 `task`。提示词现在阶段行里直接给原始值（`阶段：规划（planning）· 本步：…`），非 task 阶段明说「不要传 `task`」（task 阶段改成「不要传其它阶段的原始值」避免自相矛盾），`splitPrompt` 生成带 `"stage":"<raw>"` 的调用示例；`api-tests` / `runner-tests` 固化四个原始值的映射（交付不是阶段，没有 `delivery`）。
 3. **提示词双重身份**：事项「阶段提示词」既是**聊天提示词**（WS-1/WS-2）又是**任务 body**（WS-3）。改一处会同时影响两侧，需一起验。
-4. **目标会话规则不统一**：需求池四级回退（绑定→来源→当前→复制）、事项面板两级（绑定→新建）、任务面板「每任务一条 + 回传来源会话」。长期建议收敛为「**实体 → 主场会话**」一种模型。
+4. **目标会话规则不统一**：需求池四级回退（绑定→来源→当前→复制）、事项面板三级（绑定 → 当前会话〔同工作区〕 → 新建）、任务面板「每任务一条 + 回传来源会话」。长期建议收敛为「**实体 → 主场会话**」一种模型。
 5. **两处同名不同物**：需求池有「拆解」、事项面板有「拆分任务」；前者是 REQ→WS，后者是 WS 阶段→任务，别混。
 
 ## 5. 维护约定
