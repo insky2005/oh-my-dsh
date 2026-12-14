@@ -20,7 +20,7 @@ jobs:
     # 冷构建（无缓存）整轮 1-2h 属正常；上限压到 3h，卡死不会吃满平台 6h。
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Node + core tests
         # 不带引号：bash 展开 glob，兼容 Node 20（引号 glob 需 Node 21+）；
         # --test-timeout 让泄漏定时器的用例快速失败而不是把整轮挂死。
