@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file. Format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions below
 `v1.8.0` are summarized from the git history (conventional commits).
 
+## [1.19.3] - 2026-12-11
+
+### Fixed
+
+- **事项面板：设计 / 验收提示词补上「回写阶段证据段」（2026-12-11）**：门读的是卡片 `## 设计` / `## 验收` 段，但提示词此前只让写 `docs/design/**` 与 `covered`，没要求回写卡片——设计 / 验收任务全部完成后仍会因 `evidenceMissing` 阻塞（dsh-superagent WS-000001 实测：8 条设计任务全 done、设计文档都在，卡片却没有 `## 设计` 段）。修复：① 设计动作补「用 `POST /api/workstreams/plan`（`heading:"## 设计"`）回写：段内列真实 `docs/design/**` 路径 + Q 表，已定 Q 标『已确认』」；② 验收动作补「再用 plan 写 `## 验收` 段 + covered」；③ 拆分提示词提醒「任务产出必须回写对应阶段段，否则阻塞」；④ 设计文档注明证据写回归属——规划 / 设计 / 验收读卡片段，执行以「队列 done + marker/产物」为准（`## 任务` 段可选），阶段完成的「标记」仍是人工确认门的 `## 阶段确认`。`tests/workstreams-panel` prompt 185 → **192**，合计 1245 → **1252**。
+
 ## [1.19.2] - 2026-12-10
 
 ### Added
