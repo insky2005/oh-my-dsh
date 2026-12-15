@@ -38,10 +38,10 @@
 | stage | action | 要点 |
 |---|---|---|
 | 规划 | 确认规划 | 补齐验收标准 + 裁剪声明后，**停下请人确认**，再进设计 |
-| 设计 | 出设计 | 写 `docs/design/**`，不写实现；**写完停下请人确认** |
+| 设计 | 出设计 | 写 `docs/design/**`，**并用 `POST /api/workstreams/plan`（`## 设计`）把段写回卡片**（段内列真实路径 + Q 关闭）；不写实现；**写完停下请人确认** |
 | 任务 | 拆分任务 | **`POST /api/workstreams/task/create`** 建**等待态阶段任务**（追加到该事项唯一队列；= 任务拆分本身，只建不启动）；**停下请人确认拆分合理**；`WS.queues` 由面板写回 |
 | 任务 | 启动实施 | 确认后 **`POST /api/workstreams/queue/start`**（带 `stage` = 只跑该阶段）；切分支、边界内实施、conventional commits |
-| 验收 | 校验 | 跑回归门 `<REG-ID>` + 机检证据；**人 sign-off**，agent 不自签 |
+| 验收 | 校验 | 跑回归门 `<REG-ID>` + 机检证据；**写回 `## 验收` 段 + `covered`**；**人 sign-off**，agent 不自签 |
 
 **交付不是 stage 的 action 段**（阶段只有四个）：验收确认（`accepted`）之后，`WorkstreamsDelivery.prompt(plan:)` 由事项主卡「交付」按钮 / `POST /api/workstreams/deliver` 发进**主场会话**执行 push / PR，用 `POST /api/workstreams/delivery` 回填 `pr` / `url` 事实（面板写卡，`outcome` 派生不手写）——**不新建会话 / 任务、不改 `stage`**。
 

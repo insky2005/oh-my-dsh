@@ -75,7 +75,7 @@ tests/tasks-panel/run.sh                # 任务面板逻辑层（五段：模�
                                         #   本地 API 132 项（TasksAPI.swift）：/api/tasks/task 与 /api/tasks/queue 路由 · 请求解析 · 工作区解析
                                         #   + 源码守卫（会话走 DshWorkspaceOps / 端口按调用求值 / 提示词现场探测）
 tests/workstreams-panel/run.sh          # 事项面板逻辑层（七段：模型 / API / UI / 队列引擎 / 阶段提示词（三段式） / 交付 / 阶段门）：
-                                        #   模型 110 · API 299 · UI 192 · runner 181 · prompt 185 · delivery 148 · stage-gate 88 = 1203
+                                        #   模型 110 · API 299 · UI 192 · runner 181 · prompt 192 · delivery 148 · stage-gate 88 = 1203
                                         #   + 源码守卫（A6 视图命名空间 / 配色只用 PanelSurface·PanelControl / 引擎隔离 /
                                         #     main.swift 接线 / 人工确认门 / 写权反转提示词 / 运行态派生 / 交付接线与 covered·delivery 写路由 /
                                         #     发起交付（面板按钮 == deliver 路由共用 initiateDelivery）/
