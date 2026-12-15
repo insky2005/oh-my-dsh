@@ -2407,6 +2407,61 @@ enum DSHSessionRPC {
 /// applicationShouldTerminate 据此取消退出并恢复主窗口。
 var g_cefClosingWindow = false
 
+/// Result of the home-isolation decision made before AppKit/ShellConfig exist.
+struct HomeIsolationBoot {
+    let explicitHome: Bool
+    let result: ShellPaths.HomeMoveResult?
+    let isolatedHome: String
+    let officialHome: String
+}
+
+/// Runs at process entry BEFORE NSApplication / AppDelegate / ShellConfig.
+/// AppDelegate's stored ServerManager creates L10n strings during init, which
+/// reads ShellConfig; if the home were chosen in applicationDidFinishLaunching
+/// that first read would already have written config.json to the wrong home.
+enum HomeIsolationBootstrap {
+    static var isDevBuild: Bool {
+        (Bundle.main.object(forInfoDictionaryKey: "DSHDevBuild") as? String) == "1"
+    }
+    static var preferenceKey: String {
+        isDevBuild ? "ohMyDshUseOfficialHome.dev" : "ohMyDshUseOfficialHome"
+    }
+
+    /// Decide DSH_HOME + run the marker-guarded migration:
+    ///   - explicit DSH_HOME always wins (no auto-migration);
+    ///   - official-mode preference uses ~/.dsh (dev ~/.dsh-dev);
+    ///   - otherwise isolated ~/.oh-my-dsh (dev ~/.oh-my-dsh-dev), migrating once.
+    static func apply(appVersion: String?) -> HomeIsolationBoot {
+        let env = ProcessInfo.processInfo.environment
+        let explicit = env["DSH_HOME"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let official = isDevBuild ? ShellPaths.legacyDevHome() : ShellPaths.officialHome()
+        let isolated = ShellPaths.defaultAppHome(dev: isDevBuild)
+        if !explicit.isEmpty {
+            AppLog.shared.log("home isolation: explicit DSH_HOME=\(explicit) (no auto-migration)")
+            return HomeIsolationBoot(explicitHome: true, result: nil, isolatedHome: explicit, officialHome: official)
+        }
+        if UserDefaults.standard.bool(forKey: preferenceKey) {
+            setenv("DSH_HOME", official, 1)
+            AppLog.shared.log("home isolation: official mode DSH_HOME=\(official)")
+            return HomeIsolationBoot(explicitHome: false, result: nil, isolatedHome: isolated, officialHome: official)
+        }
+        let result = ShellPaths.migrateIsolatedHome(from: official, to: isolated, appVersion: appVersion)
+        if result.moved {
+            AppLog.shared.log("home isolation: migrated \(result.from) -> \(result.to)")
+        } else if result.reason == "failed" {
+            setenv("DSH_HOME", official, 1)
+            AppLog.shared.log("home isolation: migration failed, falling back to \(official)")
+            return HomeIsolationBoot(explicitHome: false, result: nil, isolatedHome: isolated, officialHome: official)
+        } else {
+            AppLog.shared.log("home isolation: DSH_HOME=\(isolated) (\(result.reason))")
+        }
+        setenv("DSH_HOME", isolated, 1)
+        return HomeIsolationBoot(explicitHome: false,
+                                 result: result.moved ? result : nil,
+                                 isolatedHome: isolated, officialHome: official)
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate,
                          WKScriptMessageHandler, NSSplitViewDelegate, NSWindowDelegate {
 
@@ -2512,8 +2567,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var homeMigrationInfo: ShellPaths.HomeMoveResult?
     /// True when the user explicitly set DSH_HOME (we must never override or auto-migrate).
     private var homeWasExplicit = false
-    private var homeModePreferenceKey: String {
-        isDevBuild ? "ohMyDshUseOfficialHome.dev" : "ohMyDshUseOfficialHome"
+    private var homeModePreferenceKey: String { HomeIsolationBootstrap.preferenceKey }
+    /// Called once before app.run() with the result of the pre-AppKit bootstrap.
+    func applyHomeIsolationBoot(_ boot: HomeIsolationBoot) {
+        homeWasExplicit = boot.explicitHome
+        homeMigrationInfo = boot.result
     }
     /// Whether this launch should use the isolated home rather than the official default.
     private var usesIsolatedHome: Bool {
@@ -2600,11 +2658,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             exit(0)
         }
         NSApp.setActivationPolicy(.regular)
-        // 独立 dsh 主目录（~/.oh-my-dsh，开发版 ~/.oh-my-dsh-dev）与旧主目录的一次性迁移，
-        // 以及开发版端口错开，必须在任何配置读取（L10n/AppTheme/Registry 走 ShellConfig）
-        // 与 dsh web / CEF / skills / channel 启动之前注入环境变量。
+        // 独立 dsh 主目录已在进程入口（HomeIsolationBootstrap）决定并迁移完成，
+        // 早于 AppDelegate/ServerManager/L10n/ShellConfig 的首次初始化；这里只需处理开发版端口。
         let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-        applyHomeIsolation(appVersion: appVersion)
         applyDevIsolation()
         // 壳层数据收敛：$DSH_HOME 根 -> $DSH_HOME/oh-my-dsh/（幂等，见
         // docs/design/shell/storage-layout-refactor.md）。必须在任何 ShellConfig 读取之前完成。
@@ -7089,48 +7145,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     /// 开发版构建（DSH_DEV_BUILD=1 打包，Info.plist 写入 DSHDevBuild=1）。开发版用于与
     /// 已安装正式版并存测试：CEF 用独立 profile，且跳过单实例退出。未来如需隔离其他
     /// 资源（端口 / channel runner 等），都以 isDevBuild 为入口在此处快速追加覆盖项。
-    private var isDevBuild: Bool {
-        (Bundle.main.object(forInfoDictionaryKey: "DSHDevBuild") as? String) == "1"
-    }
-
-    /// 独立 dsh 主目录（正式 ~/.oh-my-dsh，开发 ~/.oh-my-dsh-dev）与旧主目录的一次性迁移。
-    /// 规则：
-    ///   - 显式 DSH_HOME 永远尊重，不覆盖、不自动迁移；
-    ///   - 菜单「还原为官方数据目录」写入偏好后，后续启动直接使用 ~/.dsh（开发版 ~/.dsh-dev）；
-    ///   - 否则默认使用独立目录；首次启动时若旧目录存在且新目录不存在，同卷 rename 整目录过去
-    ///     （不复制、不覆盖新目录），并落一份 HOME-MIGRATION.md 还原说明；
-    ///   - rename 失败时退回旧目录，避免用户看到一个空的新 home。
-    private func applyHomeIsolation(appVersion: String?) {
-        let env = ProcessInfo.processInfo.environment
-        let explicit = env["DSH_HOME"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !explicit.isEmpty {
-            homeWasExplicit = true
-            AppLog.shared.log("home isolation: explicit DSH_HOME=\(explicit) (no auto-migration)")
-            return
-        }
-        let official = isDevBuild ? ShellPaths.legacyDevHome() : ShellPaths.officialHome()
-        let isolated = ShellPaths.defaultAppHome(dev: isDevBuild)
-        if UserDefaults.standard.bool(forKey: homeModePreferenceKey) {
-            setenv("DSH_HOME", official, 1)
-            AppLog.shared.log("home isolation: official mode DSH_HOME=\(official)")
-            return
-        }
-        let result = ShellPaths.migrateIsolatedHome(from: official, to: isolated, appVersion: appVersion)
-        if result.moved {
-            homeMigrationInfo = result
-            AppLog.shared.log("home isolation: migrated \(result.from) -> \(result.to)")
-        } else if result.reason == "failed" {
-            setenv("DSH_HOME", official, 1)
-            AppLog.shared.log("home isolation: migration failed, falling back to \(official)")
-            return
-        } else {
-            AppLog.shared.log("home isolation: DSH_HOME=\(isolated) (\(result.reason))")
-        }
-        setenv("DSH_HOME", isolated, 1)
-    }
+    private var isDevBuild: Bool { HomeIsolationBootstrap.isDevBuild }
 
     /// 开发版端口错开（CEF CDP 9333→9433、Browser API 3081→4081，均尊重显式覆盖）。
-    /// DSH_HOME 已由 applyHomeIsolation() 统一处理。
+    /// DSH_HOME 已由进程入口的 HomeIsolationBootstrap 统一处理。
+
     private func applyDevIsolation() {
         guard isDevBuild else { return }
         let env = ProcessInfo.processInfo.environment
@@ -8026,7 +8045,12 @@ final class SettingsWindowController {
 
 // MARK: - Entry point
 
+// Choose DSH_HOME (and migrate once) before AppKit creates AppDelegate/ServerManager,
+// whose L10n defaults read ShellConfig.
+let homeIsolationBoot = HomeIsolationBootstrap.apply(
+    appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
 let app = NSApplication.shared
 let delegate = AppDelegate()
+delegate.applyHomeIsolationBoot(homeIsolationBoot)
 app.delegate = delegate
 app.run()

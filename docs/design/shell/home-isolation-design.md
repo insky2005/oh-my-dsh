@@ -15,7 +15,7 @@ oh-my-dsh 里启动的 dsh 使用**独立数据主目录**，不再与官方 `ds
 
 ## 2. 首次启动迁移
 
-在 `applicationDidFinishLaunching` 最早期（任何配置 / 服务 / CEF 读取之前）执行：
+在**进程入口**（`main.swift` 的 `HomeIsolationBootstrap.apply()`，早于 `NSApplication.shared` / `AppDelegate` / `ServerManager` / `ShellConfig` 的首次初始化）执行。此前放在 `applicationDidFinishLaunching` 会让 `AppDelegate` 的存储属性 `server = ServerManager()` 在初始化时经 `L10n` 提前读取 `ShellConfig`，把 `config.json` 写进错误的主目录（开发版误写 `~/.oh-my-dsh/oh-my-dsh/shell/config.json`）：
 
 1. 解析目标：没有显式 `DSH_HOME` 且未选择「官方目录模式」时，目标为 `~/.oh-my-dsh`（开发版 `~/.oh-my-dsh-dev`）；
 2. 源目录：正式版 `~/.dsh`，开发版 `~/.dsh-dev`；
@@ -47,7 +47,7 @@ oh-my-dsh 里启动的 dsh 使用**独立数据主目录**，不再与官方 `ds
 | core | `core/lib/shell-paths.js` | `officialHome()` / `defaultAppHome()` / `dshHome()`（默认 `~/.oh-my-dsh`）、`migrateIsolatedHome()`、`restoreIsolatedHome()`、还原说明生成 |
 | core CLI | `core/bin/ohmy-core.js` | `home migrate / restore / status`（支持 `--dev` 与显式 `--from/--to/--app-home/--official-home`） |
 | Swift | `platforms/macos/src/ShellPaths.swift` | 与 core 同构的常量、迁移、还原与说明生成 |
-| Swift | `platforms/macos/src/main.swift` | 启动早期 `applyHomeIsolation()`、迁移提示、设置菜单还原 / 重新启用 |
+| Swift | `platforms/macos/src/main.swift` | 进程入口 `HomeIsolationBootstrap.apply()`（早于 AppKit/ShellConfig）、迁移提示、设置菜单还原 / 重新启用 |
 
 ## 5. 验证
 
