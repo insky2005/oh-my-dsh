@@ -9,7 +9,7 @@ import AppKit
 final class SnapshotWindowController: NSObject, NSTableViewDataSource, NSTableViewDelegate {
 
     /// Where the data lives ($DSH_HOME — dev builds point at ~/.dsh-dev).
-    var dshHome: () -> String = { NSHomeDirectory() + "/.dsh" }
+    var dshHome: () -> String = { ShellPaths.home() }
     /// The user confirmed a target; the AppDelegate runs the transaction.
     var onRollback: ((SnapshotModel.Entry) -> Void)?
 

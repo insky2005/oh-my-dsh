@@ -34,7 +34,7 @@ final class ShellConfig {
            !h.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return h.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        return (NSHomeDirectory() as NSString).appendingPathComponent(".dsh")
+        return ShellPaths.home()
     }
 
     var filePath: String {

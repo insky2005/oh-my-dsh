@@ -21,6 +21,7 @@ oh-my-dsh 的设计、调研、排查与流程文档，按 **开发环节** 分�
 
 - [session-snapshot-rollback-design.md](design/shell/session-snapshot-rollback-design.md) — 会话快照与回退：触发时机、隔离区、事务与边界
 - [storage-layout-refactor.md](design/shell/storage-layout-refactor.md) — 壳层工作数据收敛到 `$DSH_HOME/oh-my-dsh/`
+- [home-isolation-design.md](design/shell/home-isolation-design.md) — dsh 数据主目录与官方 `~/.dsh` 隔离：首次迁移 + 一键还原
 - [ui-color-scheme.md](design/shell/ui-color-scheme.md) — 面板配色令牌与取色 API（单一事实来源 `PanelSurface.swift`）
 
 ## design/panels/ — 面板设计

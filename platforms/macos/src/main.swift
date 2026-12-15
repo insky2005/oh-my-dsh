@@ -139,6 +139,21 @@ enum L10n {
         "storage.migrated.title": ("壳层数据目录已更新", "Shell data folder updated"),
         "storage.migrated.info": ("oh-my-dsh 已把壳层工作数据从 $DSH_HOME 根目录迁移到 $DSH_HOME/oh-my-dsh/（本次 %d 项）。数据未复制也未丢失；如需回退到旧版本，请看回退说明：%@", "oh-my-dsh moved its shell work data from the $DSH_HOME root into $DSH_HOME/oh-my-dsh/ (%d entries). Nothing was copied or lost; to roll back to an older version see: %@"),
         "storage.migrated.guide": ("查看回退说明", "Open Rollback Guide"),
+        // isolated dsh home (~/.dsh -> ~/.oh-my-dsh) migration / restore
+        "home.migrated.title": ("数据目录已隔离", "Data Directory Isolated"),
+        "home.migrated.info": ("oh-my-dsh 已将 dsh 数据目录从 %@ 迁移到 %@。在终端直接运行的官方 dsh 仍使用旧目录。可在「设置 → 还原为官方数据目录…」中一键还原，或查看说明：%@", "oh-my-dsh moved the dsh data home from %@ to %@. The official dsh run from a terminal keeps using the old folder. Use Settings → Restore Official Data Directory… to restore, or see: %@"),
+        "home.migrated.guide": ("查看还原说明", "Open Restore Guide"),
+        "menu.restoreHome": ("还原为官方数据目录…", "Restore Official Data Directory…"),
+        "menu.enableIsolatedHome": ("启用独立数据目录…", "Use Isolated Data Directory…"),
+        "home.explicit.tooltip": ("已由 DSH_HOME 环境变量指定数据目录", "Data directory is pinned by the DSH_HOME environment variable"),
+        "home.restore.title": ("还原数据目录", "Restore Data Directory"),
+        "home.restore.confirm": ("将退出 oh-my-dsh，并把当前独立目录 %@ 迁回官方目录 %@。若官方目录已存在，会先改名备份（不覆盖）。继续？", "oh-my-dsh will quit and move the isolated directory %@ back to the official directory %@. If the official directory already exists it is renamed to a backup first (never overwritten). Continue?"),
+        "home.restore.done": ("已还原到官方数据目录：%@。oh-my-dsh 下次启动将直接使用该目录。", "Restored the official data directory: %@. oh-my-dsh will use it directly on the next launch."),
+        "home.restore.doneBackup": ("已还原到官方数据目录：%@。原官方目录已备份到：%@", "Restored the official data directory: %@. The previous official directory was backed up to: %@"),
+        "home.restore.failed": ("还原失败（%@）。独立目录仍在 %@，官方目录 %@ 未改动；请查看日志后重试。", "Restore failed (%@). The isolated directory is still at %@ and the official directory %@ is unchanged; check the logs and retry."),
+        "home.enable.title": ("启用独立数据目录", "Use Isolated Data Directory"),
+        "home.enable.confirm": ("将退出 oh-my-dsh，并在下次启动时使用独立目录 %@（当前官方目录 %@ 若存在且独立目录不存在，会被迁移过去）。继续？", "oh-my-dsh will quit and use the isolated directory %@ on the next launch (if it does not exist yet, the current official directory %@ is migrated there). Continue?"),
+        "home.enable.done": ("已切换为独立数据目录，下次启动生效：%@", "Switched to the isolated data directory; it takes effect on the next launch: %@"),
         "snapshot.unfinished": ("上次回退未完成（停在「%@」）", "An earlier rollback is unfinished (stuck at \"%@\")"),
         "snapshot.title": ("会话快照", "Session Snapshots"),
         "snapshot.menu": ("会话快照…", "Session Snapshots…"),
@@ -2052,7 +2067,7 @@ final class ServerManager {
             // apps inherit a minimal launchd PATH. Nothing bundled is injected
             // here, and on failure the inherited PATH is kept unchanged.
             if let login = loginShellPath(), !login.isEmpty { penv["PATH"] = login }
-            if penv["DSH_HOME"] == nil { penv["DSH_HOME"] = NSHomeDirectory() + "/.dsh" }
+            if penv["DSH_HOME"] == nil { penv["DSH_HOME"] = ShellPaths.home() }
             // Seatbelt for the same 16 KiB header budget the janitor cleans up:
             // the client-modules plugin batch is one ~2.1 KB combo URL, so a
             // growing Cookie header can 431 the whole UI. The janitor is the fix;
@@ -2492,6 +2507,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     /// fresh install or an already-migrated home, so the post-launch notice is
     /// only shown when something actually moved.
     private var storageMigrationEntries: [String] = []
+    /// Set when this launch moved the whole dsh home to the isolated directory
+    /// (~/.dsh -> ~/.oh-my-dsh / dev equivalents). Drives the one-time notice.
+    private var homeMigrationInfo: ShellPaths.HomeMoveResult?
+    /// True when the user explicitly set DSH_HOME (we must never override or auto-migrate).
+    private var homeWasExplicit = false
+    private var homeModePreferenceKey: String {
+        isDevBuild ? "ohMyDshUseOfficialHome.dev" : "ohMyDshUseOfficialHome"
+    }
+    /// Whether this launch should use the isolated home rather than the official default.
+    private var usesIsolatedHome: Bool {
+        !homeWasExplicit && !UserDefaults.standard.bool(forKey: homeModePreferenceKey)
+    }
     /// One post-boot tree capture per launch (see captureRuntimeTree).
     private var didCaptureRuntimeTree = false
     /// The session whose "open in dsh" is currently being attempted, so a retry
@@ -2573,13 +2600,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             exit(0)
         }
         NSApp.setActivationPolicy(.regular)
-        // 开发版隔离（独立实例 + 独立 DSH_HOME + 错开端口）必须在任何配置读取
-        // （L10n/AppTheme/Registry 走 ShellConfig = $DSH_HOME/oh-my-dsh/shell/config.json）与
-        // dsh web / CEF / skills / channel 启动之前注入环境变量。
+        // 独立 dsh 主目录（~/.oh-my-dsh，开发版 ~/.oh-my-dsh-dev）与旧主目录的一次性迁移，
+        // 以及开发版端口错开，必须在任何配置读取（L10n/AppTheme/Registry 走 ShellConfig）
+        // 与 dsh web / CEF / skills / channel 启动之前注入环境变量。
+        let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+        applyHomeIsolation(appVersion: appVersion)
         applyDevIsolation()
         // 壳层数据收敛：$DSH_HOME 根 -> $DSH_HOME/oh-my-dsh/（幂等，见
         // docs/design/shell/storage-layout-refactor.md）。必须在任何 ShellConfig 读取之前完成。
-        let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
         let layoutMoved = ShellPaths.migrateLegacyLayout(home: dshDataHome, appVersion: appVersion)
         if !layoutMoved.isEmpty {
             storageMigrationEntries = layoutMoved
@@ -2613,7 +2641,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         // Post-launch, non-blocking notice only when the layout migration
         // actually moved something (a fresh install moves nothing).
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-            self?.presentStorageMigrationNoticeIfNeeded()
+            if self?.homeMigrationInfo != nil {
+                self?.presentHomeMigrationNoticeIfNeeded()
+            } else {
+                self?.presentStorageMigrationNoticeIfNeeded()
+            }
         }
     }
 
@@ -2973,7 +3005,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         AppLog.shared.log("launch: projectsPanel created")
         projectsPanel.onRequestHide = { [weak self] in self?.setRightPanel(.none) }
         projectsPanel.portProvider = { [weak self] in self?.server.port ?? 3080 }
-        projectsPanel.dshHomeProvider = { [weak self] in self?.dshDataHome ?? (NSHomeDirectory() + "/.dsh") }
+        projectsPanel.dshHomeProvider = { [weak self] in self?.dshDataHome ?? ShellPaths.home() }
         projectsPanel.currentWorkspacePath = { ProjectDirectory.current }
         projectsPanel.onOpenSettings = { [weak self] in self?.openSettingsWindow(nil) }
         // 六个快捷入口：先重根（adoptProjectDirectory），再切面板。
@@ -4561,7 +4593,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         if snapshotWindowController == nil {
             let controller = SnapshotWindowController()
             controller.dshHome = { [weak self] in
-                self?.dshDataHome ?? (NSHomeDirectory() + "/.dsh")
+                self?.dshDataHome ?? ShellPaths.home()
             }
             controller.onRollback = { [weak self] entry in
                 self?.confirmAndRollback(entry)
@@ -4665,6 +4697,68 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         done.informativeText = L10n.tr("snapshot.rollback.done", entry.id)
         done.addButton(withTitle: L10n.tr("btn.ok"))
         done.runModal()
+        NSApp.terminate(nil)
+    }
+
+    /// One-time notice after the whole dsh home was moved to the isolated directory.
+    private func presentHomeMigrationNoticeIfNeeded() {
+        guard let info = homeMigrationInfo, let window = window else { return }
+        let guide = info.guide ?? ShellPaths.homeMigrationGuidePath(home: dshDataHome)
+        let alert = NSAlert()
+        alert.messageText = L10n.tr("home.migrated.title")
+        alert.informativeText = L10n.tr("home.migrated.info", info.from, info.to, guide)
+        alert.addButton(withTitle: L10n.tr("home.migrated.guide"))
+        alert.addButton(withTitle: L10n.tr("btn.ok"))
+        alert.beginSheetModal(for: window) { response in
+            guard response == .alertFirstButtonReturn else { return }
+            NSWorkspace.shared.open(URL(fileURLWithPath: guide))
+        }
+        AppLog.shared.log("home migration notice shown (\(info.from) -> \(info.to))")
+    }
+
+    /// Settings menu toggle: restore the official ~/.dsh home, or switch back to the isolated home.
+    @objc private func toggleHomeIsolation(_ sender: Any?) {
+        guard !homeWasExplicit else { return }
+        let isolated = ShellPaths.defaultAppHome(dev: isDevBuild)
+        let official = isDevBuild ? ShellPaths.legacyDevHome() : ShellPaths.officialHome()
+        let usingOfficial = UserDefaults.standard.bool(forKey: homeModePreferenceKey)
+
+        if usingOfficial {
+            let alert = NSAlert()
+            alert.messageText = L10n.tr("home.enable.title")
+            alert.informativeText = L10n.tr("home.enable.confirm", isolated, official)
+            alert.addButton(withTitle: L10n.tr("home.enable.title"))
+            alert.addButton(withTitle: L10n.tr("btn.cancel"))
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            UserDefaults.standard.set(false, forKey: homeModePreferenceKey)
+            AppLog.shared.log("home isolation: switched back to isolated mode (\(isolated))")
+            presentSimpleAlert(L10n.tr("home.enable.title"), L10n.tr("home.enable.done", isolated))
+            NSApp.terminate(nil)
+            return
+        }
+
+        let alert = NSAlert()
+        alert.messageText = L10n.tr("home.restore.title")
+        alert.informativeText = L10n.tr("home.restore.confirm", isolated, official)
+        alert.addButton(withTitle: L10n.tr("home.restore.title"))
+        alert.addButton(withTitle: L10n.tr("btn.cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        // A live dsh writer would race the rename; stop it first (same rule as
+        // snapshot rollback). The app quits right after a successful restore.
+        server.stop()
+        let result = ShellPaths.restoreIsolatedHome(appHome: isolated, official: official)
+        guard result.moved else {
+            AppLog.shared.log("home isolation: restore failed (\(result.reason)) \(isolated) -> \(official)")
+            presentSimpleAlert(L10n.tr("home.restore.title"),
+                               L10n.tr("home.restore.failed", result.reason, isolated, official))
+            return
+        }
+        UserDefaults.standard.set(true, forKey: homeModePreferenceKey)
+        AppLog.shared.log("home isolation: restored \(result.from) -> \(result.to)" + (result.backup.map { " (backup: \($0))" } ?? ""))
+        let body = result.backup.map { L10n.tr("home.restore.doneBackup", result.to, $0) }
+            ?? L10n.tr("home.restore.done", result.to)
+        presentSimpleAlert(L10n.tr("home.restore.title"), body)
         NSApp.terminate(nil)
     }
 
@@ -6483,6 +6577,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let snapshots = settingsMenu.addItem(withTitle: L10n.tr("snapshot.menu"), action: #selector(openSessionSnapshots(_:)), keyEquivalent: "")
         snapshots.target = self
         settingsMenu.addItem(.separator())
+        let homeModeTitle = usesIsolatedHome ? "menu.restoreHome" : "menu.enableIsolatedHome"
+        let homeMode = settingsMenu.addItem(withTitle: L10n.tr(homeModeTitle), action: #selector(toggleHomeIsolation(_:)), keyEquivalent: "")
+        homeMode.target = self
+        homeMode.isEnabled = !homeWasExplicit
+        if homeWasExplicit { homeMode.toolTip = L10n.tr("home.explicit.tooltip") }
+        settingsMenu.addItem(.separator())
         let dataFolder = settingsMenu.addItem(withTitle: L10n.tr("menu.openDataFolder"), action: #selector(openDataFolder), keyEquivalent: "d")
         dataFolder.target = self
         let logs = settingsMenu.addItem(withTitle: L10n.tr("menu.openLogs"), action: #selector(openLogs), keyEquivalent: "l")
@@ -6993,25 +7093,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         (Bundle.main.object(forInfoDictionaryKey: "DSHDevBuild") as? String) == "1"
     }
 
-    /// 开发版运行隔离（DSH_DEV_BUILD=1 打包，Info.plist 写入 DSHDevBuild=1）。
-    /// 让开发版与已安装正式版并存测试而不互相干扰：
-    ///   1. 独立 dsh 实例 —— 自拉起（壳层从不复用别人的实例，见 ServerManager.start）；
-    ///      3080 被占时自动取空闲端口，故开发版可与正式版并存。
-    ///   2. 独立运行空间 —— 默认用 ~/.dsh-dev 作 DSH_HOME（用户显式设 DSH_HOME 时
-    ///      尊重覆盖），使 dsh 的会话/配置/skills/channel 与正式 ~/.dsh 完全隔离。
-    ///   3. 错开固定端口 —— CEF CDP 默认 9333→9433、Browser API 默认 3081→4081
-    ///      （均尊重用户显式覆盖），可与正式版同时运行。
-    /// 通过 setenv 注入，dsh web 子进程与各按 $DSH_HOME 解析的组件自动落到 dev 目录。
+    /// 独立 dsh 主目录（正式 ~/.oh-my-dsh，开发 ~/.oh-my-dsh-dev）与旧主目录的一次性迁移。
+    /// 规则：
+    ///   - 显式 DSH_HOME 永远尊重，不覆盖、不自动迁移；
+    ///   - 菜单「还原为官方数据目录」写入偏好后，后续启动直接使用 ~/.dsh（开发版 ~/.dsh-dev）；
+    ///   - 否则默认使用独立目录；首次启动时若旧目录存在且新目录不存在，同卷 rename 整目录过去
+    ///     （不复制、不覆盖新目录），并落一份 HOME-MIGRATION.md 还原说明；
+    ///   - rename 失败时退回旧目录，避免用户看到一个空的新 home。
+    private func applyHomeIsolation(appVersion: String?) {
+        let env = ProcessInfo.processInfo.environment
+        let explicit = env["DSH_HOME"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !explicit.isEmpty {
+            homeWasExplicit = true
+            AppLog.shared.log("home isolation: explicit DSH_HOME=\(explicit) (no auto-migration)")
+            return
+        }
+        let official = isDevBuild ? ShellPaths.legacyDevHome() : ShellPaths.officialHome()
+        let isolated = ShellPaths.defaultAppHome(dev: isDevBuild)
+        if UserDefaults.standard.bool(forKey: homeModePreferenceKey) {
+            setenv("DSH_HOME", official, 1)
+            AppLog.shared.log("home isolation: official mode DSH_HOME=\(official)")
+            return
+        }
+        let result = ShellPaths.migrateIsolatedHome(from: official, to: isolated, appVersion: appVersion)
+        if result.moved {
+            homeMigrationInfo = result
+            AppLog.shared.log("home isolation: migrated \(result.from) -> \(result.to)")
+        } else if result.reason == "failed" {
+            setenv("DSH_HOME", official, 1)
+            AppLog.shared.log("home isolation: migration failed, falling back to \(official)")
+            return
+        } else {
+            AppLog.shared.log("home isolation: DSH_HOME=\(isolated) (\(result.reason))")
+        }
+        setenv("DSH_HOME", isolated, 1)
+    }
+
+    /// 开发版端口错开（CEF CDP 9333→9433、Browser API 3081→4081，均尊重显式覆盖）。
+    /// DSH_HOME 已由 applyHomeIsolation() 统一处理。
     private func applyDevIsolation() {
         guard isDevBuild else { return }
         let env = ProcessInfo.processInfo.environment
-        // 1) 独立 DSH_HOME（尊重显式覆盖）
-        let explicitHome = env["DSH_HOME"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if explicitHome.isEmpty {
-            let devHome = (NSHomeDirectory() as NSString).appendingPathComponent(".dsh-dev")
-            setenv("DSH_HOME", devHome, 1)
-        }
-        // 2) 错开 CEF CDP / Browser API 端口（尊重显式覆盖）
         if env["DSH_CDP_PORT"].flatMap({ Int($0) }) == nil {
             setenv("DSH_CDP_PORT", "9433", 1)
         }
@@ -7026,9 +7148,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     /// 到开发隔离目录的统一下落 <devHome>/oh-my-dsh/browser，保留既有浏览器数据。
     /// 幂等：源不存在或目标已存在（已迁过/已有新数据）则跳过，避免覆盖。
     private func migrateLegacyDevBrowserProfile(toHome devHome: String) {
-        let shared = (NSHomeDirectory() as NSString).appendingPathComponent(".dsh")
-        guard ShellPaths.migrateLegacyDevBrowserProfile(sharedHome: shared, devHome: devHome) else { return }
-        AppLog.shared.log("dev isolation: migrated ~/.dsh/browser-dev -> " + ShellPaths.browserDir(home: devHome))
+        for shared in [ShellPaths.home(), ShellPaths.officialHome()] {
+            if ShellPaths.migrateLegacyDevBrowserProfile(sharedHome: shared, devHome: devHome) {
+                AppLog.shared.log("dev isolation: migrated \(shared)/browser-dev -> " + ShellPaths.browserDir(home: devHome))
+                return
+            }
+        }
     }
 
     /// 本 App（shell 侧）读写 dsh 数据目录的实际路径：优先 $DSH_HOME（开发版已由
@@ -7039,13 +7164,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
            !h.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return h.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        return (NSHomeDirectory() as NSString).appendingPathComponent(".dsh")
+        return ShellPaths.home()
     }
 
     /// 初始化 CEF（浏览器面板渲染内核）并启动消息泵定时器。
     /// CDP 端口：DSH_CDP_PORT 覆盖，默认 9333（与 BrowserCDP.port 一致）。
     private func startCEF() {
-        let dshHome = ProcessInfo.processInfo.environment["DSH_HOME"] ?? (NSHomeDirectory() + "/.dsh")
+        let dshHome = ProcessInfo.processInfo.environment["DSH_HOME"] ?? ShellPaths.home()
         // Chromium 数据全部收进 $DSH_HOME/oh-my-dsh/browser/ 专用子树：
         //   root_cache_path = .../oh-my-dsh/browser（单例锁/组件缓存）
         //   cache_path      = .../oh-my-dsh/browser/profile（profile 数据）
@@ -7247,7 +7372,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         browserAPIServer = server
         let envPort = ProcessInfo.processInfo.environment["DSH_BROWSER_PORT"].flatMap { Int($0) }
         let preferred = envPort ?? 3081
-        let dshHome = ProcessInfo.processInfo.environment["DSH_HOME"] ?? (NSHomeDirectory() + "/.dsh")
+        let dshHome = ProcessInfo.processInfo.environment["DSH_HOME"] ?? ShellPaths.home()
         let rootDir = ShellPaths.root(home: dshHome)
         try? FileManager.default.createDirectory(atPath: rootDir, withIntermediateDirectories: true)
         let portFile = ShellPaths.browserPortPath(home: dshHome)
@@ -7686,7 +7811,7 @@ final class SettingsWindowController {
     }
 
     private func refreshProjectsHint() {
-        let dshHome = ProcessInfo.processInfo.environment["DSH_HOME"] ?? (NSHomeDirectory() + "/.dsh")
+        let dshHome = ProcessInfo.processInfo.environment["DSH_HOME"] ?? ShellPaths.home()
         projectsHint.textColor = .secondaryLabelColor
         projectsHint.stringValue = L10n.tr("projects.settingsRootHint", ProjectsCore.defaultRoot(dshHome: dshHome))
     }
@@ -7737,7 +7862,7 @@ final class SettingsWindowController {
     /// Projects root (the folder the Projects panel creates workspaces in).
     /// Same setting the panel's own "更改…" button writes — empty means default.
     private func buildProjectsSection() -> NSStackView {
-        let dshHome = ProcessInfo.processInfo.environment["DSH_HOME"] ?? (NSHomeDirectory() + "/.dsh")
+        let dshHome = ProcessInfo.processInfo.environment["DSH_HOME"] ?? ShellPaths.home()
         let defaultRoot = ProjectsCore.defaultRoot(dshHome: dshHome)
         projectsField = NSTextField(string: ShellConfig.shared.string(forKey: ProjectsCore.configKey) ?? "")
         projectsField.placeholderString = defaultRoot

@@ -1155,7 +1155,7 @@ enum TaskPrompts {
         }
         // token：只有 GitHub 工作区需要（不是 GitHub 仓库就整条不出现）。
         if shape == .github {
-            requirements.append("需要 GitHub 写操作时，token 在 $DSH_HOME/oh-my-dsh/tokens/<owner>-<repo> 或 $DSH_HOME/oh-my-dsh/gh-token（默认目录 ~/.dsh；cat 读取即可，绝不在对话/汇报中回显）；")
+            requirements.append("需要 GitHub 写操作时，token 在 $DSH_HOME/oh-my-dsh/tokens/<owner>-<repo> 或 $DSH_HOME/oh-my-dsh/gh-token（默认目录 ~/.oh-my-dsh；cat 读取即可，绝不在对话/汇报中回显）；")
         }
         // 汇报：每个任务都必须，而且这份汇报会被写回任务卡片。
         requirements.append(Self.reportRequirement)
@@ -1215,7 +1215,7 @@ enum TaskPrompts {
         requirements.append("在有改动的仓库里**分别** " + q + "git -C <repo> add/commit" + q + "（建议 feat/fix: 简述）；没有改动的仓库不用提交；")
         // token：只要任一目标仓库是 GitHub 就出现（token 文件按 owner-repo 组织）。
         if targets.contains(where: { $0.shape == .github }) {
-            requirements.append("需要 GitHub 写操作时，token 在 $DSH_HOME/oh-my-dsh/tokens/<owner>-<repo> 或 $DSH_HOME/oh-my-dsh/gh-token（默认目录 ~/.dsh；cat 读取即可，绝不在对话/汇报中回显）；")
+            requirements.append("需要 GitHub 写操作时，token 在 $DSH_HOME/oh-my-dsh/tokens/<owner>-<repo> 或 $DSH_HOME/oh-my-dsh/gh-token（默认目录 ~/.oh-my-dsh；cat 读取即可，绝不在对话/汇报中回显）；")
         }
         requirements.append("不要用一把 " + q + "git status" + q + " 概括全部，逐仓库 " + q + "git -C <repo> status" + q + " 确认；")
         requirements.append(Self.reportRequirement)
@@ -1297,7 +1297,7 @@ enum TaskPrompts {
         lines.append("要求：")
         lines.append("1. 先看清这个分支到底改了什么（git log \(base)..\(branch)、git diff \(base)...\(branch)，以及涉及的代码与文档），不要凭队列名字猜；")
         lines.append("2. 把分支 push 到远端（远端名优先 github，其次 origin；分支还没推送过就 -u 推送）；")
-        lines.append("3. 用 GitHub token 开 PR：token 在 $DSH_HOME/oh-my-dsh/tokens/<owner>-<repo> 或 $DSH_HOME/oh-my-dsh/gh-token（默认目录 ~/.dsh；cat 读取即可，绝不在对话/汇报中回显）；base = \(base)，head = \(branch)；GitHub 上已经有同一个 head 的 PR 就复用它，不要重复创建；")
+        lines.append("3. 用 GitHub token 开 PR：token 在 $DSH_HOME/oh-my-dsh/tokens/<owner>-<repo> 或 $DSH_HOME/oh-my-dsh/gh-token（默认目录 ~/.oh-my-dsh；cat 读取即可，绝不在对话/汇报中回显）；base = \(base)，head = \(branch)；GitHub 上已经有同一个 head 的 PR 就复用它，不要重复创建；")
         lines.append("4. PR 标题与正文由你**按实际改动**写：标题一句话说清这次合并做了什么，正文分条列出改动要点、怎么验证的、需要注意的地方；不要只写队列名，也不要套模板；")
         lines.append("5. 这个会话不要改任何代码：只做交付；")
         lines.append("6. **必须**在最后一行给出 PR 的完整链接（https://github.com/<owner>/<repo>/pull/<编号>）；真开不出来就说清楚卡在哪一步（权限 / 网络 / token / 分支状态），不要沉默结束。")
@@ -1370,7 +1370,7 @@ enum TaskPrompts {
                      + q + "cd <repo>" + q + "）；不要用一把 git 命令概括全部；")
         lines.append("2. **按上面给出的实际动作分别执行**：写「开 PR」的推送分支并开 / 复用 PR；写「直接推送」的推送当前分支；写「本地合并」的把分支合进基线（有远端才推送基线）；写「不交付」的什么都不做；")
         lines.append("3. 某个仓库失败**不要丢弃**已经成功的仓库，也不要把别的仓库的失败算到它头上；")
-        lines.append("4. 需要 GitHub 写操作时，token 在 $DSH_HOME/oh-my-dsh/tokens/<owner>-<repo> 或 $DSH_HOME/oh-my-dsh/gh-token（默认目录 ~/.dsh；cat 读取即可，绝不在对话/汇报中回显）；")
+        lines.append("4. 需要 GitHub 写操作时，token 在 $DSH_HOME/oh-my-dsh/tokens/<owner>-<repo> 或 $DSH_HOME/oh-my-dsh/gh-token（默认目录 ~/.oh-my-dsh；cat 读取即可，绝不在对话/汇报中回显）；")
         lines.append("")
         lines.append("最后**逐行**输出每个仓库的结果，格式固定（一行一个仓库，行首必须是 "
                      + q + "<repoID>: <action> <结果>" + q + "，action 取 " + q + "pr" + q

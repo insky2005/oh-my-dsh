@@ -137,7 +137,7 @@ async function loadWorkspaces(port, host, timeoutMs, opts) {
  *   channelId   - the global channel id whose saved credential to use
  *   port        - dsh web port (default 3080)
  *   refs        - project refs for this channel (from .dsh/channels.json)
- *   dshHome     - DSH_HOME for credential lookup (default ~/.dsh)
+ *   dshHome     - DSH_HOME for credential lookup (default ~/.oh-my-dsh)
  *   sessionOpts - overrides for createSessionDriver (poll interval etc.)
  *   transportOpts - overrides for the platform transport
  *   intervalMs  - weixin adapter long-poll interval (ignored for push transports)
@@ -176,7 +176,7 @@ async function runChannel(opts = {}) {
     jobQueue: createQueue(),
   });
 
-  const resolvedHome = opts.dshHome || process.env.DSH_HOME || path.join(os.homedir(), '.dsh');
+  const resolvedHome = opts.dshHome || process.env.DSH_HOME || path.join(os.homedir(), '.oh-my-dsh');
   const projectRoot = opts.projectRoot
     || (opts.refs && opts.refs[0] && opts.refs[0].workspaceRoot)
     || path.join(shellPaths.channelRuntimeDir(resolvedHome), channelId);

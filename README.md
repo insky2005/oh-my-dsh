@@ -172,7 +172,7 @@ open "dist/oh-my-dsh-<version>-arm64.dmg"
 | `DSH_NODE_MIRROR` | `https://npmmirror.com/mirrors/node` | Node 下载镜像 |
 | `DSH_NPM_REGISTRY` | `https://registry.npmmirror.com` | npm registry（构建期装 dsh 用） |
 | `DSH_ARCH` | `uname -m` | 目标架构：`arm64` / `x86_64`（CI 构建 arm64，release 构建 arm64 + x86_64；不再出 universal） |
-| `DSH_DEV_BUILD` | `0` | `1` 打包**开发版**（Info.plist 写 `DSHDevBuild=1`）：独立 bundle id `com.ohmydsh.app.dev`（独立 UserDefaults 域）；运行时**自拉起独立 dsh 实例**（3080 被占则自动换空闲端口）、使用**独立 `DSH_HOME`（默认 `~/.dsh-dev`）**、CEF CDP / Browser API 端口错开（9333→9433、3081→4081），可与已安装正式版并存测试（均尊重显式 `DSH_HOME` / `DSH_CDP_PORT` / `DSH_BROWSER_PORT` 覆盖） |
+| `DSH_DEV_BUILD` | `0` | `1` 打包**开发版**（Info.plist 写 `DSHDevBuild=1`）：独立 bundle id `com.ohmydsh.app.dev`（独立 UserDefaults 域）；运行时**自拉起独立 dsh 实例**（3080 被占则自动换空闲端口）、使用**独立 `DSH_HOME`（默认 `~/.oh-my-dsh-dev`；旧开发版 `~/.dsh-dev` 首次启动自动迁入）**、CEF CDP / Browser API 端口错开（9333→9433、3081→4081），可与已安装正式版并存测试（均尊重显式 `DSH_HOME` / `DSH_CDP_PORT` / `DSH_BROWSER_PORT` 覆盖） |
 | `DSH_CEF_VERSION` | build-cef.sh pin 的版本 | 浏览器面板的 CEF/Chromium 版本（如 `150.0.18+gdb11278+chromium-150.0.7871.213`） |
 
 构建缓存：Node tarball、npm 缓存、已构建的运行时与 CEF 产物存放在 `.cache/`（按架构分目录，不随 `.build/` 清除）；
@@ -239,13 +239,13 @@ dsh 升级会**把会话日志换成新世代**（0.1.5 起新建会话写 `sess
 | `DSH_CLI` | 直接指定 `dsh` 入口（`@deepseek-ai/dsh` 的 `lib/bin.js` 路径；优先于内置运行时） |
 | `DSH_NODE` | 直接指定 `node` 可执行文件路径（优先于内置运行时） |
 | `DSH_NODE_MIN` | 系统 node 候选的最低版本门槛（默认 `22.0.0`） |
-| `DSH_HOME` | 传给 `dsh web` 的 `DSH_HOME`（默认 `~/.dsh`，首次使用自动初始化 web profile） |
+| `DSH_HOME` | 传给 `dsh web` 的 `DSH_HOME`（默认 `~/.oh-my-dsh`，与官方 `dsh` 的 `~/.dsh` 隔离；首次启动由 `$DSH_HOME/oh-my-dsh/home-migration.json` 标记决定迁移一次（仅当旧 `~/.dsh` 里确实有 `oh-my-dsh/` 等壳层痕迹才整目录迁入；只用过官方 dsh 的旧目录不迁）；显式设置时完全尊重、不自动迁移） |
 | `DSH_NATIVE_PORT` | 自拉起时使用的端口（默认 3080，被占用则自动换空闲端口） |
 | `DSH_REGISTRY` | 运行期 dsh 检查/升级用的 npm registry（优先于「设置 dsh registry…」与默认国内源） |
 | `DSH_AUTO_UPGRADE=0` | 本次运行关闭自动升级 |
 | `DSH_AUTO_UPGRADE_NOW=1` | 测试钩子：忽略 24h 节流，每次启动都跑一遍自动升级流程 |
 | `DSH_LANG=zh|en` | 强制界面语言（优先于「设置」→「语言」的选择；默认跟随系统） |
-| `DSH_BROWSER_PORT` | 浏览器面板 REST API 端口（默认 3081，占用自动递增；生效端口写 `~/.dsh/oh-my-dsh/browser-api.port`） |
+| `DSH_BROWSER_PORT` | 浏览器面板 REST API 端口（默认 3081，占用自动递增；生效端口写 `$DSH_HOME/oh-my-dsh/browser-api.port`） |
 | `DSH_CDP_PORT` | 浏览器面板 CDP 端口（默认 9333） |
 | `DSH_BROWSER_TEST=1` | 启动即打开浏览器面板（QA/调试钩子） |
 | `DSH_REVIEW_TEST=1` | 启动即打开审计面板（QA/调试钩子） |
@@ -258,13 +258,14 @@ dsh 升级会**把会话日志换成新世代**（0.1.5 起新建会话写 `sess
 > `DSH_PREVIEW_DEBUG`（fetch 拦截探针，同时演练 `host.openPath` 与 `session/openWorkspacePath` 两种形状）、`DSH_SESSION_DEBUG`（会话跟踪 dump）。
 
 > **壳层设置存放位置**：语言 / 主题 / 面板宽度 / 浏览器 / 通道 / wiki 等**壳层自有设置**存为 UTF-8 JSON `$DSH_HOME/oh-my-dsh/shell/config.json`
-> （开发版 `~/.dsh-dev/oh-my-dsh/shell/config.json`），可由外部工具 / 代理直接读写（写入经 core CLI 合并 + 原子落盘，壳层侧 0.3s 防抖异步）；
+> （开发版 `~/.oh-my-dsh-dev/oh-my-dsh/shell/config.json`），可由外部工具 / 代理直接读写（写入经 core CLI 合并 + 原子落盘，壳层侧 0.3s 防抖异步）；
 > 仅系统级项（`AppleLanguages`、窗口位置）仍留在原生 UserDefaults。
 > 壳层工作数据（本目录）从 `$DSH_HOME` 根迁移过来时，会在 `$DSH_HOME/oh-my-dsh/ROLLBACK.md` 落一份回退说明（含把子目录 `mv` 回根目录的脚本）。
+> **数据目录隔离**：App 启动的 dsh 默认使用 `~/.oh-my-dsh`（官方 `dsh` 仍用 `~/.dsh`）。首次升级启动会把旧目录整体迁入并落 `$DSH_HOME/oh-my-dsh/HOME-MIGRATION.md`；设置菜单「还原为官方数据目录…」可一键迁回（已存在的官方目录会先改名备份），再点「启用独立数据目录…」可切回。
 
 > **GitHub token（任务面板，按仓库作用域，只走文件）**：面板「配置 GitHub Token」保存时**只写文件** —— 有当前仓库时写
-> 专属 `~/.dsh/oh-my-dsh/tokens/<owner>-<repo>`，否则写通用 `~/.dsh/oh-my-dsh/gh-token`（均 chmod 600）——App 与外部工具/代理共享同一份。
-> 解析优先级：① 文件专属 ② 文件通用 `~/.dsh/oh-my-dsh/gh-token`；**不再读写 macOS 钥匙串**（旧版写在钥匙串里的 token 需重新填写一次）。
+> 专属 `$DSH_HOME/oh-my-dsh/tokens/<owner>-<repo>`（默认 `~/.oh-my-dsh`），否则写通用 `$DSH_HOME/oh-my-dsh/gh-token`（均 chmod 600）——App 与外部工具/代理共享同一份。
+> 解析优先级：① 文件专属 ② 文件通用 `$DSH_HOME/oh-my-dsh/gh-token`；**不再读写 macOS 钥匙串**（旧版写在钥匙串里的 token 需重新填写一次）。
 > 公开仓库无需 token；私有仓库拉取/开 PR/评论关闭 issue 需要。
 
 > 构建期变量 `DSH_NODE_VERSION`、`DSH_PACKAGE_SPEC`、`DSH_NODE_MIRROR`、`DSH_NPM_REGISTRY`、`DSH_CEF_VERSION`、`DSH_ARCH` 见上文「构建」。

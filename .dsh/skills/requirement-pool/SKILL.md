@@ -23,8 +23,8 @@ oh-my-dsh 壳层的**需求池面板**（Requirements，⌥⌘I）通过 **local
 ## 端口发现（必做）
 
 ```bash
-PORT="${DSH_HOME:-$HOME/.dsh}/oh-my-dsh/shell-api.port"
-[ -f "$PORT" ] || PORT="${DSH_HOME:-$HOME/.dsh}/oh-my-dsh/browser-api.port"
+PORT="${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/shell-api.port"
+[ -f "$PORT" ] || PORT="${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/browser-api.port"
 [ -f "$PORT" ] || PORT=3081
 PORT="$(cat "$PORT" 2>/dev/null || echo 3081)"
 ```

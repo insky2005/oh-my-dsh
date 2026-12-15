@@ -30,7 +30,7 @@ struct ChannelSessionVM {
 
 enum ChannelStoreReader {
 
-    /// The global channels dir: DSH_HOME (default ~/.dsh)/oh-my-dsh/channels.
+    /// The global channels dir: DSH_HOME (default ~/.oh-my-dsh)/oh-my-dsh/channels.
     static func channelsDir(dshHome: String? = nil) -> String {
         return ShellPaths.channelsDir(home: dshHome)
     }

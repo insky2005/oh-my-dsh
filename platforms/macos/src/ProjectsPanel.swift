@@ -526,7 +526,7 @@ final class ProjectsPanelController: NSObject, NSTextFieldDelegate {
 
     private func effectiveRoot() -> String {
         if !rootPath.isEmpty { return rootPath }
-        let dshHome = dshHomeProvider?() ?? (NSHomeDirectory() + "/.dsh")
+        let dshHome = dshHomeProvider?() ?? ShellPaths.home()
         return ProjectsCore.resolvedRoot(configValue: ShellConfig.shared.string(forKey: ProjectsCore.configKey),
                                          dshHome: dshHome).path
     }
@@ -711,7 +711,7 @@ final class ProjectsPanelController: NSObject, NSTextFieldDelegate {
     func reload() {
         loadToken += 1
         let token = loadToken
-        let dshHome = dshHomeProvider?() ?? (NSHomeDirectory() + "/.dsh")
+        let dshHome = dshHomeProvider?() ?? ShellPaths.home()
         let configValue = ShellConfig.shared.string(forKey: ProjectsCore.configKey)
         let resolution = ProjectsCore.resolvedRoot(configValue: configValue, dshHome: dshHome)
         rootPath = resolution.path

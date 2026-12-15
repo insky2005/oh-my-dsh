@@ -17,13 +17,13 @@ test('settingsPath: <DSH_HOME>/oh-my-dsh/shell/config.json', () => {
   assert.equal(settingsPath('/tmp/x'), '/tmp/x/oh-my-dsh/shell/config.json');
 });
 
-test('dshHome: explicit > env > ~/.dsh', () => {
+test('dshHome: explicit > env > ~/.oh-my-dsh', () => {
   assert.equal(dshHome('/tmp/e'), '/tmp/e');
   const prev = process.env.DSH_HOME;
   process.env.DSH_HOME = '/tmp/env-home';
   assert.equal(dshHome(), '/tmp/env-home');
   delete process.env.DSH_HOME;
-  assert.equal(dshHome(), path.join(os.homedir(), '.dsh'));
+  assert.equal(dshHome(), path.join(os.homedir(), '.oh-my-dsh'));
   if (prev !== undefined) process.env.DSH_HOME = prev; else delete process.env.DSH_HOME;
 });
 

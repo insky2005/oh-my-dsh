@@ -46,7 +46,7 @@ agent 改事项、建阶段任务、启动 / 暂停队列**一律走 `/api/works
 ## 端口发现（必做）
 
 ```bash
-PORT="$(cat "${DSH_HOME:-$HOME/.dsh}/oh-my-dsh/shell-api.port" 2>/dev/null || cat "${DSH_HOME:-$HOME/.dsh}/oh-my-dsh/browser-api.port" 2>/dev/null || echo 3081)"
+PORT="$(cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/shell-api.port" 2>/dev/null || cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/browser-api.port" 2>/dev/null || echo 3081)"
 ```
 
 （首个可用者为准；App 没运行时一个都连不上，停下来请用户打开 App。）
