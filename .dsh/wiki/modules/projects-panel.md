@@ -1,7 +1,7 @@
 ---
 title: 模块：项目面板（Projects Panel）
 tags: [module, projects, workspace, workspace-create, session-create, projects-root, panel]
-updated: 2026-09-29T15:27:23Z
+updated: 2026-12-16T11:52:18Z
 sources: [platforms/macos/src/ProjectsPanel.swift, platforms/macos/src/ProjectsCore.swift, platforms/macos/src/DshWebRPC.swift, platforms/macos/src/main.swift, platforms/macos/src/PanelSurface.swift, platforms/macos/src/ShellConfig.swift, tests/projects-panel/, tests/projects-panel/controller-tests.swift, tests/dsh-rpc/run.sh, docs/design/panels/projects-panel-design.md, docs/process/dsh-version-impact.md, scripts/local-ci.sh, .github/workflows/ci.yml, README.md]
 manual: false
 ---
@@ -29,7 +29,7 @@ manual: false
 |---|---|---|
 | 1 | `DSH_PROJECTS_TEST_ROOT` | 仅 QA（`ProjectsCore.envRootKey`），必须是绝对路径才生效 |
 | 2 | `projectsRoot`（`$DSH_HOME/oh-my-dsh/shell/config.json`） | 键缺失 / 空串 = 用默认值；**相对路径拒绝**（`RootSource.invalidConfig` → 回默认值 + `app.log` 记一行） |
-| 3 | `$DSH_HOME/oh-my-dsh/projects` | 正式版 `~/.dsh/oh-my-dsh/projects`；开发版 `~/.dsh-dev/…`（`applyDevIsolation` 天然隔离） |
+| 3 | `$DSH_HOME/oh-my-dsh/projects` | 正式版 `~/.oh-my-dsh/oh-my-dsh/projects`；开发版 `~/.oh-my-dsh-dev/…`（`applyDevIsolation` 天然隔离） |
 
 - `projectsRoot` 是**新键**，故意不进 `ShellConfig.legacyUserDefaultsKeys`（没有 1.14 前的 UserDefaults 值可搬）；core `settings.js` 对键名无白名单，新增键无需改 core；
 - **打开面板按需建根**：每次 `reload()` 后台先 `ProjectsCore.ensureDirectory(root)`——根不存在就 `mkdir -p` 建出来（`app.log` 记 `projects: created the projects root …`），成功时不再出现 `projects.rootMissing`；建根失败（权限 / 卷未挂载）才回落空态提示。`listDirectories` 自身仍只读、不写盘；

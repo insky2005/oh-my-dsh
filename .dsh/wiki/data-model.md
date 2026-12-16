@@ -1,8 +1,8 @@
 ---
 title: 数据模型
 tags: [data-model, userdefaults, rpc, frontmatter, state]
-updated: 2026-11-20T05:13:43Z
-sources: [platforms/macos/src/SkillsCore.swift, platforms/macos/src/SkillSources.swift, platforms/macos/src/SkillInstaller.swift, docs/design/panels/skills-manager-design.md, tests/skills-panel/, core/lib/review-log.js, core/lib/settings.js, platforms/macos/src/ShellConfig.swift, platforms/macos/src/DshWebCookieJanitor.swift, tests/shell-config/, tests/dsh-auth-cookies/, platforms/macos/src/ReviewPanel.swift, platforms/macos/src/ReviewLogModel.swift, docs/design/panels/review-panel-design.md, platforms/macos/src/main.swift, platforms/macos/src/DshWebRPC.swift, platforms/macos/src/WikiPanel.swift, platforms/macos/src/TerminalPanel.swift, platforms/macos/src/TerminalWorkspaceTabs.swift, platforms/macos/src/FilePanel.swift, platforms/macos/src/OpenWithApps.swift, platforms/macos/src/EditorLoadPolicy.swift, platforms/macos/src/ImageZoom.swift, docs/feedback/ux-feedback.md, platforms/macos/src/IssueRunnerPanel.swift, platforms/macos/src/BrowserPanel.swift, platforms/macos/src/ChannelPanel.swift, platforms/macos/src/ChannelStoreReader.swift, core/lib/issues.js, core/lib/tasks.js, core/lib/channel.js, core/lib/channel-store.js, core/lib/channel-runner.js, core/lib/channel-sessions.js, core/lib/dingtalk-access.js, core/lib/dingtalk-device.js, core/lib/dsh-rpc.js, core/lib/workspace-store.js, docs/design/panels/repo-wiki-design.md, docs/design/panels/issue-runner-design.md, docs/design/channels/channel-design.md, docs/design/channels/channel-storage.md, docs/design/channels/channel-status.md, docs/design/channels/channel-association-model.md, docs/design/channels/channel-project-switch.md, docs/design/channels/channel-dingtalk-stream.md, docs/process/git-workflow.md, docs/process/dsh-version-impact.md, platforms/macos/src/ProjectsCore.swift, platforms/macos/src/ProjectsPanel.swift, docs/design/panels/projects-panel-design.md, tests/projects-panel/, tests/dsh-rpc/, core/lib/snapshot.js, core/lib/snapshot-io.js, core/bin/ohmy-core.js, platforms/macos/src/SnapshotModel.swift, platforms/macos/src/SnapshotWindow.swift, docs/design/shell/session-snapshot-rollback-design.md, tests/snapshot-panel/, tests/snapshot-rollback/, platforms/macos/runtime-locks/, platforms/macos/src/TasksStore.swift, platforms/macos/src/TasksCore.swift, platforms/macos/src/TasksAPI.swift, platforms/macos/src/ShellPaths.swift, core/lib/shell-paths.js, docs/design/shell/storage-layout-refactor.md, docs/design/panels/multi-repo-workspace-design.md, docs/design/panels/task-completion-verification-design.md, docs/design/panels/tasks-queue-session-loop-design.md]
+updated: 2026-12-16T11:52:18Z
+sources: [platforms/macos/src/SkillsCore.swift, platforms/macos/src/SkillSources.swift, platforms/macos/src/SkillInstaller.swift, docs/design/panels/skills-manager-design.md, tests/skills-panel/, core/lib/review-log.js, core/lib/settings.js, platforms/macos/src/ShellConfig.swift, platforms/macos/src/DshWebCookieJanitor.swift, tests/shell-config/, tests/dsh-auth-cookies/, platforms/macos/src/ReviewPanel.swift, platforms/macos/src/ReviewLogModel.swift, docs/design/panels/review-panel-design.md, platforms/macos/src/main.swift, platforms/macos/src/DshWebRPC.swift, platforms/macos/src/WikiPanel.swift, platforms/macos/src/TerminalPanel.swift, platforms/macos/src/TerminalWorkspaceTabs.swift, platforms/macos/src/FilePanel.swift, platforms/macos/src/OpenWithApps.swift, platforms/macos/src/EditorLoadPolicy.swift, platforms/macos/src/ImageZoom.swift, docs/feedback/ux-feedback.md, platforms/macos/src/IssueRunnerPanel.swift, platforms/macos/src/BrowserPanel.swift, platforms/macos/src/ChannelPanel.swift, platforms/macos/src/ChannelStoreReader.swift, core/lib/issues.js, core/lib/tasks.js, core/lib/channel.js, core/lib/channel-store.js, core/lib/channel-runner.js, core/lib/channel-sessions.js, core/lib/dingtalk-access.js, core/lib/dingtalk-device.js, core/lib/dsh-rpc.js, core/lib/workspace-store.js, docs/design/panels/repo-wiki-design.md, docs/design/panels/issue-runner-design.md, docs/design/channels/channel-design.md, docs/design/channels/channel-storage.md, docs/design/channels/channel-status.md, docs/design/channels/channel-association-model.md, docs/design/channels/channel-project-switch.md, docs/design/channels/channel-dingtalk-stream.md, docs/process/git-workflow.md, docs/process/dsh-version-impact.md, platforms/macos/src/ProjectsCore.swift, platforms/macos/src/ProjectsPanel.swift, docs/design/panels/projects-panel-design.md, tests/projects-panel/, tests/dsh-rpc/, core/lib/snapshot.js, core/lib/snapshot-io.js, core/bin/ohmy-core.js, platforms/macos/src/SnapshotModel.swift, platforms/macos/src/SnapshotWindow.swift, docs/design/shell/session-snapshot-rollback-design.md, tests/snapshot-panel/, tests/snapshot-rollback/, platforms/macos/runtime-locks/, platforms/macos/src/TasksStore.swift, platforms/macos/src/TasksCore.swift, platforms/macos/src/TasksAPI.swift, platforms/macos/src/ShellPaths.swift, core/lib/shell-paths.js, docs/design/shell/storage-layout-refactor.md, docs/design/panels/multi-repo-workspace-design.md, docs/design/panels/task-completion-verification-design.md, docs/design/panels/tasks-queue-session-loop-design.md, docs/design/shell/home-isolation-design.md, docs/fixes/tasks-notify-legacy-replay-fix.md, docs/fixes/workstreams-queue-scheduling-fix.md]
 manual: false
 ---
 
@@ -13,6 +13,8 @@ manual: false
 ## 壳层数据目录（`$DSH_HOME/oh-my-dsh/`，2026-09 存储重构）
 
 壳层自己的工作数据统一收敛到 **`$DSH_HOME/oh-my-dsh/`**，与 dsh 自有的 `sessions/`、`storages/`、`settings.yaml`、`$DSH_HOME/skills/` 分开存放。路径解析的**单一事实来源**：Swift `platforms/macos/src/ShellPaths.swift`、core `core/lib/shell-paths.js`（`ohmy-core … --home <dir>` 走同一解析）；旧根路径位置的数据由启动与显式 `--home` CLI 做**一次性幂等迁移**（目标缺失且旧路径存在时搬迁，可安全重复运行）。
+
+**dsh 数据主目录隔离（2026-12-12）**：App 启动的 dsh 默认 `DSH_HOME=~/.oh-my-dsh`（开发版 `~/.oh-my-dsh-dev`），官方终端 `dsh` 仍用 `~/.dsh`；首次启动由 `$DSH_HOME/oh-my-dsh/home-migration.json` 标记守门迁移一次（reason 如 `no-source` / `no-oh-my-dsh` / `moved` / `conflicts`），真实移动后写 `$DSH_HOME/oh-my-dsh/HOME-MIGRATION.md`；设置菜单「还原为官方数据目录…」/「启用独立数据目录…」写 UserDefaults `ohMyDshUseOfficialHome`（开发版 `.dev` 后缀）；显式 `DSH_HOME` 完全尊重。设计 `docs/design/shell/home-isolation-design.md`。
 
 ```
 $DSH_HOME/oh-my-dsh/
@@ -29,14 +31,14 @@ $DSH_HOME/oh-my-dsh/
   shell-api.port      # 任务面板 /api/tasks/* 端口文件（与上面同值）
 ```
 
-- **开发版隔离**：`DSH_DEV_BUILD=1` 时 `DSH_HOME=~/.dsh-dev`，工作数据因此落在 `~/.dsh-dev/oh-my-dsh/…`，与正式版天然隔离；**不再**使用 `~/.dsh/browser-dev` 之类的独立 profile。
+- **开发版隔离**：`DSH_DEV_BUILD=1` 时 `DSH_HOME=~/.oh-my-dsh-dev`，工作数据因此落在 `~/.oh-my-dsh-dev/oh-my-dsh/…`，与正式版天然隔离；**不再**使用 `~/.dsh/browser-dev` 之类的独立 profile。
 - **回退说明**：迁移完成时由 `ShellPaths.writeRollbackGuide`（core 同）在 `<root>/ROLLBACK.md` 写一份双语说明——本次实际迁移的 `旧 -> 新` 条目、生成时间 / App 版本，以及「退出 App 后把子目录 `mv` 回 `$DSH_HOME` 根目录」的 bash（目标已存在则跳过、不覆盖；开发版旧路径为 `browser-dev`）。迁移是同卷 `rename`、数据未复制；无新迁移且文件已存在时不重写（保留首次记录）。本次确有搬迁时，App 启动后弹一次非模态提示（`storage.migrated.*`）并可直接打开该文件；全新安装不提示。未引入软链垫片或 CLI 撤销命令。
 - **快照排除**：`core/lib/snapshot.js` 的 `SNAPSHOT_EXCLUDES` 新增 `oh-my-dsh`（壳层工作数据不进会话回退快照）；旧条目 `shell` / `browser` / `browser-dev` / `channels` / `tokens` 保留以兼容迁移前的 home。
 - **设计**：`docs/design/shell/storage-layout-refactor.md`。
 
 ## 壳层设置键（`$DSH_HOME/oh-my-dsh/shell/config.json`，`ShellConfig`）
 
-语言无关的 JSON 键值（可由外部工具/代理直接读写：写入经 core CLI `ohmy-core settings set|unset|list` 合并 + 原子落盘，壳层侧 0.3s 防抖异步、退出前 `flushNow()`；读取直读 JSON）；开发版用 `~/.dsh-dev/oh-my-dsh/shell/config.json`（独立 `DSH_HOME`）。
+语言无关的 JSON 键值（可由外部工具/代理直接读写：写入经 core CLI `ohmy-core settings set|unset|list` 合并 + 原子落盘，壳层侧 0.3s 防抖异步、退出前 `flushNow()`；读取直读 JSON）；开发版用 `~/.oh-my-dsh-dev/oh-my-dsh/shell/config.json`（独立 `DSH_HOME`）。
 
 | 键 | 含义 | 出处 |
 |---|---|---|
@@ -65,9 +67,9 @@ $DSH_HOME/oh-my-dsh/
 | `tasksAutoCloseOnPublishByRepo` | 多仓库时「交付后自动关闭」的**按仓库**覆盖（缺省跟随主仓库） | `IssueRunnerPanelController.autoCloseByRepoKey` |
 | `tasksPrimaryRepoByWorkspace` | 多仓库工作区指定的主仓库 `repoID`（指定仓库已不存在则回退自动规则） | `IssueRunnerPanelController.primaryRepoByWorkspaceKey` |
 
-> 凭据不走 UserDefaults：GitHub token 按仓库作用域存储，**只走文件**（2026-09-24 起：Keychain 读写代码已从 `platforms/macos/src/` 全部删除，`SecItem` / `kSecClass` 不再出现）——解析顺序为 文件专属 `~/.dsh/oh-my-dsh/tokens/<owner>-<repo>` → 文件通用 `~/.dsh/oh-my-dsh/gh-token`（外部工具 / 代理共用同一份）；无仓库时写通用文件，原子写 + `chmod 600`，清空即删文件；更老构建写进钥匙串的条目不再被读取，需重填一次。见 [issue-runner-panel](modules/issue-runner-panel.md)。
+> 凭据不走 UserDefaults：GitHub token 按仓库作用域存储，**只走文件**（2026-09-24 起：Keychain 读写代码已从 `platforms/macos/src/` 全部删除，`SecItem` / `kSecClass` 不再出现）——解析顺序为 文件专属 `~/.oh-my-dsh/oh-my-dsh/tokens/<owner>-<repo>` → 文件通用 `~/.oh-my-dsh/oh-my-dsh/gh-token`（外部工具 / 代理共用同一份）；无仓库时写通用文件，原子写 + `chmod 600`，清空即删文件；更老构建写进钥匙串的条目不再被读取，需重填一次。见 [issue-runner-panel](modules/issue-runner-panel.md)。
 
-> 上表中仅 `AppleLanguages`（WebView 语言覆写，`UserDefaults.standard` 写入以影响系统组件）等系统级项仍走原生 UserDefaults；其余键均由 `ShellConfig` 落到 `$DSH_HOME/oh-my-dsh/shell/config.json`（开发版 `~/.dsh-dev/oh-my-dsh/shell/config.json`），对外与 UserDefaults 同形（`object/string/bool/double/data(forKey:)`、`set`、`removeObject`），便于跨语言工具读写。
+> 上表中仅 `AppleLanguages`（WebView 语言覆写，`UserDefaults.standard` 写入以影响系统组件）等系统级项仍走原生 UserDefaults；其余键均由 `ShellConfig` 落到 `$DSH_HOME/oh-my-dsh/shell/config.json`（开发版 `~/.oh-my-dsh-dev/oh-my-dsh/shell/config.json`），对外与 UserDefaults 同形（`object/string/bool/double/data(forKey:)`、`set`、`removeObject`），便于跨语言工具读写。
 
 > **旧 UserDefaults 取值一次性迁移（2026-09-13，407ccb1）**：1.14 把这些键从 `UserDefaults` 搬进 `config.json` 时**没有搬运已有取值**——用户显式设过的值留在 plist 里再没人读，壳层静默回落到代码默认（这正是 v1.14.0「浏览器面板一片空白」的一半根因：`browserRenderMode=windowed` 丢失后回落到当时损坏的 OSR 路径）。现在 `ShellConfig.loadIfNeeded()`（持锁）内做一次合并：`legacyUserDefaultsKeys` 列出的 16 个壳层自有键（`appLanguage`/`appTheme`/`dshRegistry`/`browserRenderMode`/`browserLastURL`/`previewPanelState`/`previewPanelWidth`/`previewLastDirectory`/`rightPanelKind`/`hasCompletedOnboarding`/`autoUpgradeDsh`/`nextAutoUpgradeCheck`/`channel.global.list`/`wikiRootMode`/`wikiAutoRegenerate`/`wikiRegisterAgentsMd`）**只搬本文件尚无取值的键**（显式值永远优先），写完在文件里落 `legacyUserDefaultsMigratedAt` 标记保证只做一次；迁移直接原子写文件而不走 `flush()`（在锁内，避免自锁），并记日志 `shellconfig: legacy UserDefaults merge (moved N: …) -> <path>`。回归测试 `tests/shell-config/`（13 例）。
 
@@ -181,10 +183,11 @@ manual: false                   # true = 用户手改，代理永不覆盖
 | `index.json` | **提交** | issue 任务 ↔ issue / 分支 / PR / 状态（v1 形状 `{"version": 1, "tasks": [...]}`） |
 | `manual.json` | 本机（gitignore） | 手动任务：标题 / 描述 / 状态 / 队列 / 分支 / 错误 / 时间戳 |
 | `queues.json` | 本机（gitignore） | 队列：名 / 分支 / 基线 / `taskIds`（FIFO）/ 状态 / `autoCreated` / `autoPR` / `prUrl` / `repos`（目标仓库 id）/ `repoRuns`（逐仓库交付结果）/ `integration` / `integrationNote` |
-| `local.json` | 本机（gitignore） | `sessions`（task id → sessionId）、`reports`（task id → 代理最后一段汇报）、`taskMarkers`（task id → 完成 marker）、`activeQueueId` / `runningTaskId`、`queueSessions`（队列 id → 发起会话）/ `queueNotified`（队列收尾已发标记）/ `taskNotified`（逐任务终态通知已发标记）/ `taskCommits`（task id → 按目标仓库分组、由 P4 基线推出的本棒提交） |
+| `local.json` | 本机（gitignore） | `sessions`（task id → sessionId）、`reports`（task id → 代理最后一段汇报）、`taskMarkers`（task id → 完成 marker）、`activeQueueId` / `runningTaskId`、`queueSessions`（队列 id → 发起会话）/ `queueNotified`（队列收尾已发标记）/ `taskNotified`（逐任务终态通知已发标记）/ `notifyScheme`（通知方案版本；1.19.1 起为 2）/ `taskCommits`（task id → 按目标仓库分组、由 P4 基线推出的本棒提交） |
 
 - **会话 id 与本机汇报只进 `local.json`**（都不是跨机器的事实，不进随仓库走的两个文件）；读侧兼容 v1 的纯数字 session 键（`"6"` 视为 `issue-6`），写侧一律 task id；
 - `queue.taskIds` 是队列成员的唯一真相，任务上的 `queueId` 是冗余副本，载入时 `reindexQueueMembership()` 重新导出，两者不会漂移；
+- **历史通知迁移（2026-11-20，1.19.1 hotfix）**：`local.json` 无 `notifyScheme` 时 `TaskBoard.seedLegacyNotificationMarks` 在 `TasksStore.load` 一次性为「有来源会话的队列里所有已终态任务」补写 `taskNotified` 标记（补标记、不发消息）；`notifyFinishedQueues` 跳过 `.closed` 队列——关闭队列不产生任何会话消息；记录 `docs/fixes/tasks-notify-legacy-replay-fix.md`；
 - **任务完成校验字段（P1–P5）**：`TaskState.needsReview`（待确认）与 `TaskItem.completionMarker` / `markerVerified` / `expectsCommit`（运行期），marker 与 `taskMarkers` 只进 `local.json` / 内存，绝不进 `index.json` / `manual.json`；`taskCommits` 同样只写 `local.json`（`nil` = 没记录，`[]` = 记录了 0 个提交，重试清空、按最初基线重算）；设计 docs/design/panels/task-completion-verification-design.md；
 - 任务面板的 localhost API 与浏览器面板**共用同一个服务**：端口写 `$DSH_HOME/oh-my-dsh/shell-api.port`（与 `$DSH_HOME/oh-my-dsh/browser-api.port` 同值），路由面 `GET /api/tasks/task/list`（旧 `/api/tasks/list` alias）、`POST /api/tasks/task/create`（旧 `/api/tasks/create` alias；上限 50 条，返回 `created` / `rejected`）与 `POST /api/tasks/queue/create|start|append|deliver`，见 [issue-runner-panel](modules/issue-runner-panel.md)。
 
@@ -194,13 +197,13 @@ manual: false                   # true = 用户手改，代理永不覆盖
 
 | 数据 | 路径 | 写入方 | 说明 |
 |---|---|---|---|
-| 凭据/账号 | `~/.dsh/oh-my-dsh/channels/<channelId>.json`（chmod 600） | `channel-store.js`（saveChannelAccount） | 文件优先读、Keychain 兜底（零弹窗）；含 botToken/accountId/userId/baseUrl |
-| 通道级状态 | `~/.dsh/oh-my-dsh/channels/<channelId>.state.json` | `channel-runner.js` | lastWorkspace / 会话映射 / activeSession，重启可恢复；面板读它显示连接徽标（不轮询） |
-| 会话映射（全局） | `~/.dsh/oh-my-dsh/channels/<channelId>.sessions.json` | `channel-sessions.js`（setSession） | **channel 作用域全局**（2026-08-22 起）；按 sessionId 保留全部会话，`/new` 重绑定 conversation 不删历史；记录含 conversationId/sessionId/projectRoot/workspaceKey/name/updatedAt |
-| 会话消息归档（全局） | `~/.dsh/oh-my-dsh/channels/<channelId>.<workspaceKey>.<sessionId>.messages.json`（sessionId 缺省入 `system` 桶） | `channel-sessions.js`（appendMessage） | 分桶记录 `{channelId, conversationId, sessionId, dir: in\|out, text, ts, projectRoot}`，MAX_MESSAGES=1000 滚动；`<channelId>.workspaces.json` 登记 workspaceKey ↔ projectRoot（同名加 6 位路径哈希消歧）；**项目目录不再产生消息/会话文件** |
-| 项目开关/启用关联 | `~/.dsh/oh-my-dsh/channels/<channelId>.workspaces.json` | ChannelPanel `setChannelEnabled` / channel-sessions `setWorkspaceEnabled` | **全局**（2026-08-23 随 PR #30 落地，docs/design/channels/channel-project-switch.md）：`{"<workspaceKey>":"<projectRoot>"}`（chmod 600，key 用 `ChannelStoreReader.workspaceKey(for:)` 派生）；某 projectRoot 出现 = 该工作区启用了该通道（「项目开关」ON）；旧 `<项目>/.dsh/channels.json` refs 不再作为启用来源（仅 ChannelPanel 一次性惰性迁移播种）；`registerProjectRoot` 只作消息桶 key 推导 |
-| 钉钉管理员绑定 | `~/.dsh/oh-my-dsh/channels/<channelId>.binding.json`（chmod 600） | `dingtalk-access.js`（runChannel 的 owner-binding 安全门） | 存 /bind 绑定状态：未绑定管理员前**拒绝所有**消息，仅绑定管理员可驱动本机 dsh；见 docs/design/channels/channel-dingtalk-stream.md |
-| 钉钉应用凭据 | `~/.dsh/oh-my-dsh/channels/<channelId>.json`（chmod 600，含 AppKey/AppSecret） | `dingtalk-device.js`（device-code 扫码注册）/ 手动填写 | 与微信共用 channel-store.js 凭据文件；扫码创建应用走 `channel login-dingtalk`（init/begin → poll 得 AppKey/AppSecret） |
+| 凭据/账号 | `~/.oh-my-dsh/oh-my-dsh/channels/<channelId>.json`（chmod 600） | `channel-store.js`（saveChannelAccount） | 文件优先读、Keychain 兜底（零弹窗）；含 botToken/accountId/userId/baseUrl |
+| 通道级状态 | `~/.oh-my-dsh/oh-my-dsh/channels/<channelId>.state.json` | `channel-runner.js` | lastWorkspace / 会话映射 / activeSession，重启可恢复；面板读它显示连接徽标（不轮询） |
+| 会话映射（全局） | `~/.oh-my-dsh/oh-my-dsh/channels/<channelId>.sessions.json` | `channel-sessions.js`（setSession） | **channel 作用域全局**（2026-08-22 起）；按 sessionId 保留全部会话，`/new` 重绑定 conversation 不删历史；记录含 conversationId/sessionId/projectRoot/workspaceKey/name/updatedAt |
+| 会话消息归档（全局） | `~/.oh-my-dsh/oh-my-dsh/channels/<channelId>.<workspaceKey>.<sessionId>.messages.json`（sessionId 缺省入 `system` 桶） | `channel-sessions.js`（appendMessage） | 分桶记录 `{channelId, conversationId, sessionId, dir: in\|out, text, ts, projectRoot}`，MAX_MESSAGES=1000 滚动；`<channelId>.workspaces.json` 登记 workspaceKey ↔ projectRoot（同名加 6 位路径哈希消歧）；**项目目录不再产生消息/会话文件** |
+| 项目开关/启用关联 | `~/.oh-my-dsh/oh-my-dsh/channels/<channelId>.workspaces.json` | ChannelPanel `setChannelEnabled` / channel-sessions `setWorkspaceEnabled` | **全局**（2026-08-23 随 PR #30 落地，docs/design/channels/channel-project-switch.md）：`{"<workspaceKey>":"<projectRoot>"}`（chmod 600，key 用 `ChannelStoreReader.workspaceKey(for:)` 派生）；某 projectRoot 出现 = 该工作区启用了该通道（「项目开关」ON）；旧 `<项目>/.dsh/channels.json` refs 不再作为启用来源（仅 ChannelPanel 一次性惰性迁移播种）；`registerProjectRoot` 只作消息桶 key 推导 |
+| 钉钉管理员绑定 | `~/.oh-my-dsh/oh-my-dsh/channels/<channelId>.binding.json`（chmod 600） | `dingtalk-access.js`（runChannel 的 owner-binding 安全门） | 存 /bind 绑定状态：未绑定管理员前**拒绝所有**消息，仅绑定管理员可驱动本机 dsh；见 docs/design/channels/channel-dingtalk-stream.md |
+| 钉钉应用凭据 | `~/.oh-my-dsh/oh-my-dsh/channels/<channelId>.json`（chmod 600，含 AppKey/AppSecret） | `dingtalk-device.js`（device-code 扫码注册）/ 手动填写 | 与微信共用 channel-store.js 凭据文件；扫码创建应用走 `channel login-dingtalk`（init/begin → poll 得 AppKey/AppSecret） |
 
 ## Channel 关联模型（channel ↔ message ↔ session，2026-08-22 落地）
 
@@ -216,5 +219,5 @@ manual: false                   # true = 用户手改，代理永不覆盖
 - `~/Library/Logs/oh-my-dsh/app.log` — 壳层行为（`AppLog`，串行队列写盘，ISO8601 时间戳）；
 - `~/Library/Logs/oh-my-dsh/server.log` — 自拉起的 `dsh web` 进程 stdout/stderr；
 - `~/Library/Logs/oh-my-dsh/channel-runner-<channelId>.log` — channel runner（core/Node，`channel run`）的 stdout/stderr（含 `[weixin-clawbot]` getConfig/sendTyping、`[dingtalk]` 等日志；main.swift startChannelRunner 路由到文件而非丢弃）；
-- `$HOME/.dsh`（默认 `DSH_HOME`）— 传给 `dsh web`，首次使用自动初始化 web profile；其下另有 `~/.dsh/oh-my-dsh/gh-token`（通用 token 文件）与 `~/.dsh/oh-my-dsh/tokens/<owner>-<repo>`（按仓库作用域的 token 文件，chmod 600）——均**不**在仓库内，不入 git；
+- `$HOME/.oh-my-dsh`（默认 `DSH_HOME`；官方 dsh 仍用 `~/.dsh`）— 传给 `dsh web`，首次使用自动初始化 web profile；其下另有 `~/.oh-my-dsh/oh-my-dsh/gh-token`（通用 token 文件）与 `~/.oh-my-dsh/oh-my-dsh/tokens/<owner>-<repo>`（按仓库作用域的 token 文件，chmod 600）——均**不**在仓库内，不入 git；
 - 调试面板截图：`~/Library/Logs/oh-my-dsh/panel-<label>-debug.png`（`DSH_UI_DEBUG=1` 时产出）。
