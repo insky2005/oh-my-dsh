@@ -19,7 +19,7 @@ import Foundation
 //      由交付追踪派生，禁止手写；取值与 `.dsh/tools/derive-status.mjs` 对齐）；
 //   5. `covered`（点记录）与事项标题进交付提示词，交付结果回填 WS 卡的 `delivery` 块。
 //
-// token 文件布局（与 AGENTS.md / ShellPaths 同一套约定，默认目录 ~/.dsh）：
+// token 文件布局（与 AGENTS.md / ShellPaths 同一套约定，默认目录 ~/.oh-my-dsh）：
 //   1. $DSH_HOME/oh-my-dsh/tokens/<owner>-<repo>   逐仓库（面板写入）
 //   2. $DSH_HOME/oh-my-dsh/gh-token                通用兜底（与 agent 共用）
 //   3. $DSH_HOME/tokens/<owner>-<repo>、$DSH_HOME/gh-token   旧布局只读回退
@@ -214,7 +214,7 @@ struct WSTokenStore {
             .trimmingCharacters(in: .whitespacesAndNewlines), !h.isEmpty {
             return h
         }
-        return (NSHomeDirectory() as NSString).appendingPathComponent(".dsh")
+        return (NSHomeDirectory() as NSString).appendingPathComponent(".oh-my-dsh")
     }
 
     // MARK: 路径
@@ -589,7 +589,7 @@ enum WorkstreamsDelivery {
                      + "`、`git diff " + plan.base + "..." + plan.branch + "`），不要凭事项名字猜。")
         lines.append("- push 到远端 " + plan.remote + "（分支还没推送过就 -u 推送）；用 token 开 PR：token 在 "
                      + "$DSH_HOME/oh-my-dsh/tokens/<owner>-<repo> 或 $DSH_HOME/oh-my-dsh/gh-token"
-                     + "（默认目录 ~/.dsh；cat 读取即可，绝不在对话/汇报中回显）；base = " + plan.base
+                     + "（默认目录 ~/.oh-my-dsh；cat 读取即可，绝不在对话/汇报中回显）；base = " + plan.base
                      + "，head = " + plan.branch + "。")
         lines.append("- 就在当前这个主场会话里做交付：不要新建交付任务，也不要另起会话，这个会话不要改任何代码；"
                      + "PR 标题与正文由你按实际改动写（一句话说清这次合并做了什么，正文分条列出改动要点、怎么验证的、需要注意的地方，不要套模板）；"

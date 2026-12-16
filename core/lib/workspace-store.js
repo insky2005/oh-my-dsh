@@ -32,7 +32,7 @@ const SUPPORTED_DOMAIN = { name: 'workspace', version: 2 };
 /** dsh data home (env DSH_HOME or ~/.dsh). */
 function dshHomePath(dshHome) {
   const h = dshHome || process.env.DSH_HOME;
-  return h && String(h).trim() ? String(h).trim() : path.join(os.homedir(), '.dsh');
+  return h && String(h).trim() ? String(h).trim() : path.join(os.homedir(), '.oh-my-dsh');
 }
 
 /** Human-readable line for a non-ok read, or null when nothing is wrong. */

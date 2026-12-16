@@ -66,7 +66,7 @@ enum BuiltinSkill: CaseIterable {
     API 服务随 App 启动常驻，默认端口 **3081**。按顺序取：
     
     ```bash
-    PORT="$(cat "${DSH_HOME:-$HOME/.dsh}/oh-my-dsh/browser-api.port" 2>/dev/null || echo 3081)"
+    PORT="$(cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/browser-api.port" 2>/dev/null || echo 3081)"
     ```
     
     （若设置了 `DSH_BROWSER_PORT` 环境变量则端口不同；port 文件由 App 写入。App 未运行时 API 不可用——先请用户打开 oh-my-dsh。）
@@ -217,7 +217,7 @@ enum BuiltinSkill: CaseIterable {
     API 随 App 启动常驻，默认端口 **3081**，实际端口写在发现文件里：
     
     ```bash
-    PORT="$(cat "${DSH_HOME:-$HOME/.dsh}/oh-my-dsh/shell-api.port" 2>/dev/null || cat "${DSH_HOME:-$HOME/.dsh}/oh-my-dsh/browser-api.port" 2>/dev/null || echo 3081)"
+    PORT="$(cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/shell-api.port" 2>/dev/null || cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/browser-api.port" 2>/dev/null || echo 3081)"
     ```
     
     （首个可用者为准，两者同时存在时是同一个端口。App 没运行时**一个都连不上** —— 那就
@@ -351,8 +351,8 @@ enum BuiltinSkill: CaseIterable {
     ## 端口发现（必做）
 
     ```bash
-    PORT="${DSH_HOME:-$HOME/.dsh}/oh-my-dsh/shell-api.port"
-    [ -f "$PORT" ] || PORT="${DSH_HOME:-$HOME/.dsh}/oh-my-dsh/browser-api.port"
+    PORT="${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/shell-api.port"
+    [ -f "$PORT" ] || PORT="${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/browser-api.port"
     [ -f "$PORT" ] || PORT=3081
     PORT="$(cat "$PORT" 2>/dev/null || echo 3081)"
     ```
@@ -470,7 +470,7 @@ enum BuiltinSkill: CaseIterable {
     ## 端口发现（必做）
 
     ```bash
-    PORT="$(cat "${DSH_HOME:-$HOME/.dsh}/oh-my-dsh/shell-api.port" 2>/dev/null || cat "${DSH_HOME:-$HOME/.dsh}/oh-my-dsh/browser-api.port" 2>/dev/null || echo 3081)"
+    PORT="$(cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/shell-api.port" 2>/dev/null || cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/browser-api.port" 2>/dev/null || echo 3081)"
     ```
 
     （首个可用者为准；App 没运行时一个都连不上，停下来请用户打开 App。）
@@ -766,13 +766,13 @@ enum SkillInstaller {
     /// Sidecar marker file identifying an app-managed install (protects user edits).
     static let managedMarker = ".ohmy-dsh-managed"
 
-    /// Resolved global dsh home: $DSH_HOME or ~/.dsh.
+    /// Resolved global dsh home: $DSH_HOME or ~/.oh-my-dsh.
     static func dshHomeDir() -> String {
         let env = ProcessInfo.processInfo.environment
         if let h = env["DSH_HOME"], !h.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return (h as NSString).expandingTildeInPath
         }
-        return (NSHomeDirectory() as NSString).appendingPathComponent(".dsh")
+        return (NSHomeDirectory() as NSString).appendingPathComponent(".oh-my-dsh")
     }
 
     /// Names oh-my-dsh USED to ship and no longer does. The app-managed copy under

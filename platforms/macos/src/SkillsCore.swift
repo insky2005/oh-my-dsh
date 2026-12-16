@@ -72,7 +72,7 @@ enum SkillRoots {
         if let h = env["DSH_HOME"], !h.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return expand(h)
         }
-        return (NSHomeDirectory() as NSString).appendingPathComponent(".dsh")
+        return ShellPaths.home()
     }
 
     /// $DSH_AGENTS_HOME or ~/.agents.

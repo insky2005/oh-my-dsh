@@ -2152,11 +2152,11 @@ final class IssueRunnerPanelController: NSObject {
 
     /// Shared generic token file: the single place a user can drop a token for
     /// BOTH the app shell and external tools/agents
-    /// (`${DSH_HOME:-$HOME/.dsh}/oh-my-dsh/gh-token`).
+    /// (`${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/gh-token`).
     /// Resolved dsh home ($DSH_HOME or ~/.dsh) — dev builds use ~/.dsh-dev.
     private static let dshHomePath: String = { ShellPaths.home() }()
     private static let genericTokenFilePath = ShellPaths.ghTokenPath(home: dshHomePath)
-    /// Per-repo token dir: `${DSH_HOME:-$HOME/.dsh}/oh-my-dsh/tokens/<owner>-<repo>`.
+    /// Per-repo token dir: `${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/tokens/<owner>-<repo>`.
     private static let tokenDir = ShellPaths.tokensDir(home: dshHomePath)
     /// Pre-refactor locations, read-only fallback for one transition release
     /// (the startup migration normally already moved them).

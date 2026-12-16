@@ -8,7 +8,7 @@
  * shell (macOS Swift / future Windows / Linux). Backed by a plain UTF-8 JSON
  * file so ANY language can read it:
  *
- *   $DSH_HOME/oh-my-dsh/shell/config.json   (DSH_HOME defaults to ~/.dsh)
+ *   $DSH_HOME/oh-my-dsh/shell/config.json   (DSH_HOME defaults to ~/.oh-my-dsh)
  *
  * Keys are flat strings; values are arbitrary JSON values. The dsh daemon's own
  * $DSH_HOME/settings.yaml is separate and never touched here.
@@ -18,7 +18,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const shellPaths = require('./shell-paths');
 
-/** Resolve the dsh data home: explicit arg > $DSH_HOME > ~/.dsh. */
+/** Resolve the dsh data home: explicit arg > $DSH_HOME > ~/.oh-my-dsh. */
 function dshHome(explicit) {
   return shellPaths.dshHome(explicit);
 }

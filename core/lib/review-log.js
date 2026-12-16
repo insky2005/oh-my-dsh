@@ -123,9 +123,9 @@ function zstdAvailable() {
 
 // --- session-log container -------------------------------------------------
 
-/** DSH_HOME (default ~/.dsh) — the dsh data root. */
+/** DSH_HOME (default ~/.oh-my-dsh) — the dsh data root. */
 function dshHomeDir(dshHome) {
-  return dshHome || process.env.DSH_HOME || path.join(os.homedir(), '.dsh');
+  return dshHome || process.env.DSH_HOME || path.join(os.homedir(), '.oh-my-dsh');
 }
 
 /** The dsh session-log root: `$DSH_HOME/sessions`. */

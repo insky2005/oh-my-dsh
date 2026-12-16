@@ -33,6 +33,10 @@
  *   node core/bin/ohmy-core.js review audit <sessionId> [--workspace <dir>] [--dsh-home <dir>] [--max-entries <n>]
  *   node core/bin/ohmy-core.js review audit-file <path.jsonl[.zstd]> [--workspace <dir>] [--max-entries <n>]
  *       -- READ-ONLY session-log change audit (Review panel; see docs/design/panels/review-panel-design.md)
+ *   node core/bin/ohmy-core.js home migrate [--dev] [--from <dir>] [--to <dir>] [--app-version <v>]
+ *   node core/bin/ohmy-core.js home restore [--dev] [--app-home <dir>] [--official-home <dir>]
+ *   node core/bin/ohmy-core.js home status [--dev]
+ *       -- isolated dsh home (~/.oh-my-dsh) migration / restore
  *   node core/bin/ohmy-core.js brief report <sessionId> [--workspace <dir>] [--dsh-home <dir>]
  *       -- the agent's LAST text message of a session, used as the tasks panel's
  *          交接简报 so the next task in a queue knows what the previous one did
@@ -218,7 +222,7 @@ function println(s) {
         const refs = JSON.parse(rest[2] || '[]');
         const dshIdx = rest.indexOf('--dsh-home');
         const dshHome = dshIdx >= 0 ? rest[dshIdx + 1]
-          : (process.env.DSH_HOME || (require('node:os').homedir() + '/.dsh'));
+          : (process.env.DSH_HOME || (require('node:os').homedir() + '/.oh-my-dsh'));
         // One-time shell-data layout move for this explicit home (the app does
         // the same at launch; here for headless CLI use).
         core.shellPaths.migrateLegacyLayout(dshHome);
@@ -252,6 +256,38 @@ function println(s) {
         setInterval(() => {}, 1 << 30);
       } else {
         fail('usage: channel route <refsJson> <conversationId> <text> | normalize <eventJson> | state <current> <next> | login [--save <file>] | login-dingtalk [--save <file>] | listen <token> [--once] | reply <token> <to> <text> | run <channelId> <port> <refsJson> [--dsh-home <dir>] [--project-root <root>] [--dsh-token <token>]');
+      }
+      break;
+    case 'home':
+      {
+        const SP = core.shellPaths;
+        const flag = (name) => {
+          const i = rest.indexOf('--' + name);
+          return i >= 0 ? rest[i + 1] : undefined;
+        };
+        const hp = require('node:os').homedir();
+        if (sub === 'migrate') {
+          const isDev = rest.includes('--dev');
+          const from = flag('from') || (isDev ? require('node:path').join(hp, '.dsh-dev') : SP.officialHome());
+          const to = flag('to') || SP.defaultAppHome(isDev);
+          printJson(SP.migrateIsolatedHome({ from, to, appVersion: flag('app-version') || '' }));
+        } else if (sub === 'restore') {
+          const isDev = rest.includes('--dev');
+          const appHome = flag('app-home') || SP.defaultAppHome(isDev);
+          const official = flag('official-home') || (isDev ? require('node:path').join(hp, '.dsh-dev') : SP.officialHome());
+          printJson(SP.restoreIsolatedHome({ appHome, official }));
+        } else if (sub === 'status') {
+          const isDev = rest.includes('--dev');
+          const appHome = SP.defaultAppHome(isDev);
+          const official = isDev ? require('node:path').join(hp, '.dsh-dev') : SP.officialHome();
+          printJson({
+            appHome, official,
+            appHomeExists: require('node:fs').existsSync(appHome),
+            officialExists: require('node:fs').existsSync(official),
+          });
+        } else {
+          fail('usage: home migrate [--dev] [--from <dir>] [--to <dir>] [--app-version <v>] | restore [--dev] [--app-home <dir>] [--official-home <dir>] | status [--dev]');
+        }
       }
       break;
     case 'brief':

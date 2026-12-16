@@ -250,13 +250,13 @@ final class DshWebRPCTransport {
 /// Mirrors core/lib/workspace-store.js so shell and core agree on the fallback.
 enum DshWorkspaceStore {
 
-    /// dsh data home (env DSH_HOME or ~/.dsh).
+    /// dsh data home (env DSH_HOME or ~/.oh-my-dsh).
     static func dataHome() -> String {
         if let h = ProcessInfo.processInfo.environment["DSH_HOME"],
            !h.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return h.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        return (NSHomeDirectory() as NSString).appendingPathComponent(".dsh")
+        return (NSHomeDirectory() as NSString).appendingPathComponent(".oh-my-dsh")
     }
 
     /// The domain this reader understands (dsh-workspace/lib/invariant.js:

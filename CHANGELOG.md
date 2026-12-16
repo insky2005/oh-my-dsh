@@ -7,6 +7,10 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- **dsh 数据主目录隔离（`~/.oh-my-dsh`）+ 首次迁移与一键还原（2026-12-12）**：App 启动的 dsh 使用独立 `DSH_HOME`（正式 `~/.oh-my-dsh`、开发 `~/.oh-my-dsh-dev`），不再与官方 `dsh` 默认的 `~/.dsh` 混用。首次启动由 `$DSH_HOME/oh-my-dsh/home-migration.json` 迁移标记决定是否迁移（标记存在即跳过；无标记且有旧目录时整体同卷 `rename`，目标已存在则只合并缺失条目、冲突不覆盖；无旧目录也落 `no-source` 标记避免以后误导入；旧目录若没有 `oh-my-dsh/`（且无旧版壳层根条目）说明只用过官方 dsh，落 `no-oh-my-dsh` 标记并原样保留、绝不迁移），并生成 `HOME-MIGRATION.md` 还原说明与一次性提示；设置菜单新增「还原为官方数据目录…」（先停止 dsh，再把独立目录迁回，已存在的官方目录改名备份、不覆盖）与「启用独立数据目录…」；显式 `DSH_HOME` 完全尊重。core 同步默认目录并提供 `home migrate/restore/status` 命令。数据目录决策提前到进程入口（早于 `AppDelegate`/`ServerManager`/`ShellConfig` 首次初始化），修复开发版首次迁移时 `config.json` 被提前写入 `~/.oh-my-dsh` 而不是 `~/.oh-my-dsh-dev` 的问题。设计见 `docs/design/shell/home-isolation-design.md`。
+
 ### Fixed
 
 - **事项面板：设计 / 验收提示词补上「回写阶段证据段」（2026-12-11）**：门读的是卡片 `## 设计` / `## 验收` 段，但提示词只让写 `docs/design/**` 与 `covered`，没要求回写卡片——设计/验收任务全部完成后仍会因 `evidenceMissing` 阻塞（dsh-superagent WS-000001 实测：8 条设计任务全 done、设计文档都在，卡片却没有 `## 设计` 段）。修复：① 设计动作补「用 `POST /api/workstreams/plan`（`heading:"## 设计"`）回写：段内列真实 `docs/design/**` 路径 + Q 表，已定 Q 标『已确认』」；② 验收动作补「再用 plan 写 `## 验收` 段 + covered」；③ 拆分提示词提醒「任务产出必须回写对应阶段段，否则阻塞」；④ 设计文档注明执行阶段的证据载体是队列 + marker、`## 任务` 段可选。`tests/workstreams-panel` prompt 185 → **192**，合计 1245 → **1252**。
