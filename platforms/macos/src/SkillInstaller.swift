@@ -63,10 +63,10 @@ enum BuiltinSkill: CaseIterable {
     
     ## 端口发现（必做）
     
-    API 服务随 App 启动常驻，默认端口 **3081**。按顺序取：
+    API 服务随 App 启动常驻，默认端口 **3281**。按顺序取：
     
     ```bash
-    PORT="$(cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/browser-api.port" 2>/dev/null || echo 3081)"
+    PORT="$(cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/browser-api.port" 2>/dev/null || echo 3281)"
     ```
     
     （若设置了 `DSH_BROWSER_PORT` 环境变量则端口不同；port 文件由 App 写入。App 未运行时 API 不可用——先请用户打开 oh-my-dsh。）
@@ -214,10 +214,10 @@ enum BuiltinSkill: CaseIterable {
     
     ## 端口发现（必做）
     
-    API 随 App 启动常驻，默认端口 **3081**，实际端口写在发现文件里：
+    API 随 App 启动常驻，默认端口 **3281**，实际端口写在发现文件里：
     
     ```bash
-    PORT="$(cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/shell-api.port" 2>/dev/null || cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/browser-api.port" 2>/dev/null || echo 3081)"
+    PORT="$(cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/shell-api.port" 2>/dev/null || cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/browser-api.port" 2>/dev/null || echo 3281)"
     ```
     
     （首个可用者为准，两者同时存在时是同一个端口。App 没运行时**一个都连不上** —— 那就
@@ -353,8 +353,8 @@ enum BuiltinSkill: CaseIterable {
     ```bash
     PORT="${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/shell-api.port"
     [ -f "$PORT" ] || PORT="${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/browser-api.port"
-    [ -f "$PORT" ] || PORT=3081
-    PORT="$(cat "$PORT" 2>/dev/null || echo 3081)"
+    [ -f "$PORT" ] || PORT=3281
+    PORT="$(cat "$PORT" 2>/dev/null || echo 3281)"
     ```
 
     ## API 速查（http://127.0.0.1:$PORT）
@@ -470,7 +470,7 @@ enum BuiltinSkill: CaseIterable {
     ## 端口发现（必做）
 
     ```bash
-    PORT="$(cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/shell-api.port" 2>/dev/null || cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/browser-api.port" 2>/dev/null || echo 3081)"
+    PORT="$(cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/shell-api.port" 2>/dev/null || cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/browser-api.port" 2>/dev/null || echo 3281)"
     ```
 
     （首个可用者为准；App 没运行时一个都连不上，停下来请用户打开 App。）
