@@ -2276,7 +2276,7 @@ final class TerminalPanelController: NSObject {
             let n = self.deferredSpawns
             self.deferredSpawns = 0
             if n > 0 {
-                let port = self.serverReadyPort ?? self.serverPortProvider?() ?? 3080
+                let port = self.serverReadyPort ?? self.serverPortProvider?() ?? 3280
                 AppLog.shared.log("terminal: server not ready in time; spawning \(n) session(s) on :\(port) (home cwd fallback)")
                 for _ in 0..<n { self.spawnWithCwd(port: port) }
             }
