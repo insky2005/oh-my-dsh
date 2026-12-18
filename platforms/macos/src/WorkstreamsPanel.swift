@@ -994,7 +994,7 @@ final class WorkstreamsPanelController: NSObject {
     /// port, the agent report, and .dsh/workstreams/ persistence. The port is read
     /// at call time, never frozen here (dsh web comes up after the panel is built).
     private func makeEnv(repoRoot: String) -> WSRunnerEnv {
-        let portOf: () -> Int = { [weak self] in self?.serverPortProvider?() ?? 3280 }
+        let portOf: () -> Int = { [weak self] in self?.serverPortProvider?() ?? 3080 }
         return WSRunnerEnv(
             repoRoot: repoRoot,
             createSession: { cwd in
@@ -1133,7 +1133,7 @@ final class WorkstreamsPanelController: NSObject {
             AppLog.shared.log("workstreams: summary for " + summary.workstreamID
                               + " falls back to the active session " + sessionID)
         }
-        let port = serverPortProvider?() ?? 3280
+        let port = serverPortProvider?() ?? 3080
         let text = summary.text
         DispatchQueue.global(qos: .userInitiated).async {
             let sent = DshSessionOps.sendPrompt(port: port, sessionId: sessionID, text: text)
@@ -1283,7 +1283,7 @@ final class WorkstreamsPanelController: NSObject {
     private func stepDeliveryRuns() {
         guard !deliveryRuns.isEmpty else { return }
         let now = Date()
-        let port = serverPortProvider?() ?? 3280
+        let port = serverPortProvider?() ?? 3080
         for (key, run) in Array(deliveryRuns) {
             let card = try? WorkstreamsCore.loadCard(workspace: run.workspace, id: run.workstreamID)
             let delivered = Self.hasDeliveryFacts(card)

@@ -193,7 +193,7 @@ async function lastMessage(port, sessionId, host, timeoutMs, opts) {
  * poll interval + max polls for testability; `token` authenticates dsh >= 0.1.2.
  */
 function createSessionDriver(opts = {}) {
-  const port = opts.port || 3280;
+  const port = opts.port || 3080;
   const host = opts.host || '127.0.0.1';
   const timeoutMs = opts.timeoutMs || 8000;
   const pollIntervalMs = opts.pollIntervalMs || 1000;

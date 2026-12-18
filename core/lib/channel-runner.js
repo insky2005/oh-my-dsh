@@ -135,7 +135,7 @@ async function loadWorkspaces(port, host, timeoutMs, opts) {
  *
  * opts (in addition to platform/buildAdapters):
  *   channelId   - the global channel id whose saved credential to use
- *   port        - dsh web port (default 3280)
+ *   port        - dsh web port (default 3080)
  *   refs        - project refs for this channel (from .dsh/channels.json)
  *   dshHome     - DSH_HOME for credential lookup (default ~/.oh-my-dsh)
  *   sessionOpts - overrides for createSessionDriver (poll interval etc.)
@@ -167,7 +167,7 @@ async function runChannel(opts = {}) {
   const dshToken = opts.dshToken || process.env.DSH_WEB_TOKEN || '';
   const rpcOpts = { token: dshToken, dshHome: opts.dshHome };
   const sessionDriver = createSessionDriver({
-    port: opts.port || 3280, token: dshToken, dshHome: opts.dshHome, ...(opts.sessionOpts || {}),
+    port: opts.port || 3080, token: dshToken, dshHome: opts.dshHome, ...(opts.sessionOpts || {}),
   });
   const manager = createChannelManager({
     adapters,
@@ -194,7 +194,7 @@ async function runChannel(opts = {}) {
   };
   const sendNotEnabled = (event) => adapter.send(event.conversationId, { text: '该项目未启用该通道，请在面板「通道」项目视图开启后使用' });
 
-  const port = opts.port || 3280;
+  const port = opts.port || 3080;
   const wsHost = opts.host || '127.0.0.1';
   const homeDir = opts.homeDir || require('node:os').homedir();
   const getCodedWorkspaces = async () => loadWorkspaces(port, wsHost, opts.timeoutMs, rpcOpts);

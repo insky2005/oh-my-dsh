@@ -1,9 +1,9 @@
 // BrowserAPI.swift — 浏览器面板的 localhost REST API（Agent / 用户 curl 驱动）。
 //
-// 极简 HTTP/1.1 服务（POSIX socket，127.0.0.1 绑定，默认端口 3281，
+// 极简 HTTP/1.1 服务（POSIX socket，127.0.0.1 绑定，默认端口 3081，
 // DSH_BROWSER_PORT 覆盖，占用自动递增）。路由面在 WKWebView 回退方案下与
 // 原 CEF 方案保持一致（仅不提供 /cdp）。无鉴权：仅本机用户可连，与 dsh web
-// 3280 同一信任模型。
+// 3080 同一信任模型。
 //
 // 可单测的纯模型（HTTPRequest / BrowserAPIRouter / BrowserLogBuffer /
 // BrowserURL）与 I/O 分离，无头测试直接编译本文件 + BrowserPanel.swift。

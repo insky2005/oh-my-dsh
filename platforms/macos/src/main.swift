@@ -368,11 +368,11 @@ enum L10n {
         // first-run onboarding
         "onboarding.title": ("欢迎使用 oh-my-dsh", "Welcome to oh-my-dsh"),
         "onboarding.points": ("• 内置 Node 与 dsh 运行时，开箱即用，无需安装\n"
-                              + "• 始终自拉起 dsh web（127.0.0.1:3280）\n"
+                              + "• 首次启动自动复用或拉起 dsh web（127.0.0.1:3080）\n"
                               + "• 右侧活动栏：预览 / 终端 / 知识库面板\n"
                               + "• 设置菜单可切换语言、registry、升级策略与主题",
                               "• Bundled Node + dsh runtime — nothing to install\n"
-                              + "• On launch, always starts dsh web (127.0.0.1:3280)\n"
+                              + "• On launch, reuses or starts dsh web (127.0.0.1:3080)\n"
                               + "• Right activity bar: Preview / Terminal / Wiki panels\n"
                               + "• Settings menu switches language, registry, upgrade policy and theme"),
         "onboarding.getStarted": ("开始使用", "Get Started"),
@@ -1576,7 +1576,7 @@ enum CoreBridge {
 
 final class ServerManager {
 
-    private(set) var port = 3280
+    private(set) var port = 3080
     private(set) var spawned = false
     private(set) var process: Process?
 
@@ -1719,7 +1719,7 @@ final class ServerManager {
         addr.sin_port = 0
         addr.sin_addr.s_addr = inet_addr("127.0.0.1")
         let fd = socket(AF_INET, SOCK_STREAM, 0)
-        guard fd >= 0 else { return 3280 }
+        guard fd >= 0 else { return 3080 }
         defer { close(fd) }
         _ = withUnsafePointer(to: &addr) { p in
             p.withMemoryRebound(to: sockaddr.self, capacity: 1) {
@@ -2027,8 +2027,8 @@ final class ServerManager {
         //    settings with any other dsh web, so nothing is lost (R2).
         reapRecordedOrphan()
 
-        // 2. Pick the port (env override for testing, otherwise 3280, else a free port).
-        var port = 3280
+        // 2. Pick the port (env override for testing, otherwise 3080, else a free port).
+        var port = 3080
         if let p = env["DSH_NATIVE_PORT"], let n = Int(p) { port = n }
         if !isPortFree(port) { port = freePort() }
         self.port = port
@@ -2917,7 +2917,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         previewPanel = FilePanelController()
         AppLog.shared.log("launch: previewPanel created")
         previewPanel.onRequestHide = { [weak self] in self?.setRightPanel(.none) }
-        previewPanel.serverPortProvider = { [weak self] in self?.server.port ?? 3280 }
+        previewPanel.serverPortProvider = { [weak self] in self?.server.port ?? 3080 }
         previewPanel.onTabsChanged = { [weak self] in self?.updateCloseTabMenuState() }
         // Files 面板 → dsh web 输入框：右键「添加到对话」把文件/文件夹作为 @ 引用
         // 追加到草稿（引用语法与相对路径由面板的 ComposerReference 决定）。
@@ -2928,12 +2928,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         terminalPanel = TerminalPanelController()
         AppLog.shared.log("launch: terminalPanel created")
         terminalPanel.onRequestHide = { [weak self] in self?.setRightPanel(.none) }
-        terminalPanel.serverPortProvider = { [weak self] in self?.server.port ?? 3280 }
+        terminalPanel.serverPortProvider = { [weak self] in self?.server.port ?? 3080 }
 
         wikiPanel = WikiPanelController()
         AppLog.shared.log("launch: wikiPanel created")
         wikiPanel.onRequestHide = { [weak self] in self?.setRightPanel(.none) }
-        wikiPanel.serverPortProvider = { [weak self] in self?.server.port ?? 3280 }
+        wikiPanel.serverPortProvider = { [weak self] in self?.server.port ?? 3080 }
         // The panel can flip the auto-update setting via its first-generation
         // prompt; rebuild the menu so the checkbox stays in sync.
         wikiPanel.onAutoUpdateSettingChanged = { [weak self] in self?.buildMenu() }
@@ -2941,7 +2941,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         tasksPanel = IssueRunnerPanelController()
         AppLog.shared.log("launch: tasksPanel created")
         tasksPanel.onRequestHide = { [weak self] in self?.setRightPanel(.none) }
-        tasksPanel.serverPortProvider = { [weak self] in self?.server.port ?? 3280 }
+        tasksPanel.serverPortProvider = { [weak self] in self?.server.port ?? 3080 }
         tasksPanel.workspacePath = { [weak self] in self?.activeWorkspacePath() }
         // The task panel's session actions: both land in machinery the shell has
         // had all along — the dsh-web session bridge (ChannelPanel uses it) and the
@@ -3012,7 +3012,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
         // QA hook: DSH_REVIEW_TEST_PATH points the audit at a fixed workspace
         // (mirrors DSH_PREVIEW_TEST_PATH / DSH_WIKI_TEST_PATH).
-        reviewPanel.portProvider = { [weak self] in self?.server.port ?? 3280 }
+        reviewPanel.portProvider = { [weak self] in self?.server.port ?? 3080 }
         reviewPanel.workspacePath = { [weak self] in
             if let override = ProcessInfo.processInfo.environment["DSH_REVIEW_TEST_PATH"], !override.isEmpty {
                 return override
@@ -3060,7 +3060,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         projectsPanel = ProjectsPanelController()
         AppLog.shared.log("launch: projectsPanel created")
         projectsPanel.onRequestHide = { [weak self] in self?.setRightPanel(.none) }
-        projectsPanel.portProvider = { [weak self] in self?.server.port ?? 3280 }
+        projectsPanel.portProvider = { [weak self] in self?.server.port ?? 3080 }
         projectsPanel.dshHomeProvider = { [weak self] in self?.dshDataHome ?? ShellPaths.home() }
         projectsPanel.currentWorkspacePath = { ProjectDirectory.current }
         projectsPanel.onOpenSettings = { [weak self] in self?.openSettingsWindow(nil) }
@@ -3145,7 +3145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         AppLog.shared.log("launch: workstreamsPanel created")
         workstreamsPanel.onRequestHide = { [weak self] in self?.setRightPanel(.none) }
         workstreamsPanel.workspaceProvider = { [weak self] in self?.activeWorkspacePath() }
-        workstreamsPanel.serverPortProvider = { [weak self] in self?.server.port ?? 3280 }
+        workstreamsPanel.serverPortProvider = { [weak self] in self?.server.port ?? 3080 }
         // 事项汇总的兜底会话：人正在看的这条对话（任务完成 / 事项完成要回到会话里）。
         workstreamsPanel.activeSessionProvider = { [weak self] in self?.activeSessionId }
         // 聚焦通道（A11 / D6）：/api/workstreams/* 带 focus 时把右栏切到事项面板。
@@ -7147,7 +7147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     /// 资源（端口 / channel runner 等），都以 isDevBuild 为入口在此处快速追加覆盖项。
     private var isDevBuild: Bool { HomeIsolationBootstrap.isDevBuild }
 
-    /// 开发版端口错开（CEF CDP 9333→9433、Browser API 3281→4081，均尊重显式覆盖）。
+    /// 开发版端口错开（CEF CDP 9333→9433、Browser API 3081→4081，均尊重显式覆盖）。
     /// DSH_HOME 已由进程入口的 HomeIsolationBootstrap 统一处理。
 
     private func applyDevIsolation() {
@@ -7265,7 +7265,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     /// Start the browser panel's localhost REST API (Agent / user curl).
-    /// 端口：DSH_BROWSER_PORT 覆盖，默认 3281；被占用自动递增；生效端口写
+    /// 端口：DSH_BROWSER_PORT 覆盖，默认 3081；被占用自动递增；生效端口写
     /// $DSH_HOME/oh-my-dsh/browser-api.port 供 web-dev-tools 技能发现。
     private func startBrowserAPIServer() {
         let bridge = BrowserAPIBridge()
@@ -7390,7 +7390,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let server = BrowserAPIServer()
         browserAPIServer = server
         let envPort = ProcessInfo.processInfo.environment["DSH_BROWSER_PORT"].flatMap { Int($0) }
-        let preferred = envPort ?? 3281
+        let preferred = envPort ?? 3081
         let dshHome = ProcessInfo.processInfo.environment["DSH_HOME"] ?? ShellPaths.home()
         let rootDir = ShellPaths.root(home: dshHome)
         try? FileManager.default.createDirectory(atPath: rootDir, withIntermediateDirectories: true)

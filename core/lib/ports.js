@@ -36,10 +36,10 @@ function freePort(host = '127.0.0.1') {
 }
 
 /**
- * Pick the port to use: explicit override wins, else default (3280) if free,
+ * Pick the port to use: explicit override wins, else default (3080) if free,
  * else any free port. Mirrors ServerManager.start() step 2.
  */
-async function pickPort(preferred = 3280, explicit = null) {
+async function pickPort(preferred = 3080, explicit = null) {
   if (explicit != null) return explicit;
   if (await isPortFree(preferred)) return preferred;
   return freePort();

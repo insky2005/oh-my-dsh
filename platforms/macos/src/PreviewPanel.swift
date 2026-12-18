@@ -1240,7 +1240,7 @@ final class PreviewPanelController: NSObject, NSTableViewDataSource, NSTableView
     /// then call the completion on the main queue (nil when unresolved).
     /// Implemented by the shared DSHSessionRPC helper (see main.swift).
     private func resolveProjectDirectory(_ completion: @escaping (String?) -> Void) {
-        DSHSessionRPC.resolveProjectDirectory(port: serverPortProvider?() ?? 3280,
+        DSHSessionRPC.resolveProjectDirectory(port: serverPortProvider?() ?? 3080,
                                               completion: completion)
     }
 

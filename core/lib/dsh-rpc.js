@@ -20,7 +20,7 @@
  * per-server switch.
  *
  *   const { callRpc, SESSION_LIST } = require('@oh-my-dsh/core');
- *   const json = await callRpc(SESSION_LIST, {}, { port: 3280, token });
+ *   const json = await callRpc(SESSION_LIST, {}, { port: 3080, token });
  *
  * Docs: docs/plans/dsh-012rc1-compat-audit.md (channel runner / C1).
  */

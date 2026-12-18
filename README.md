@@ -9,7 +9,7 @@
 ### 壳（全局）
 
 - **完全自包含**：App 内置 Node 运行时（含 npm）+ 完整的 `@deepseek-ai/dsh` 依赖树，**不依赖本机安装的 node 或 dsh**，拿到即可用（全新机器也能跑）；
-- **总是自拉起自己的服务**：用内置运行时**自己拉起** `dsh web`（默认 3280，被占用自动换空闲端口），就绪后装进原生窗口。**从不复用**别的实例——dsh ≥ 0.1.2 的 `/api` 只认「由本进程 launch token 换来的 cookie」，复用别人的实例拿不到 token，会让所有原生 RPC（wiki 生成 / 任务面板 / 会话目录）401 静默失败；同 `DSH_HOME` 下数据本就共享，自拉起不丢任何东西；
+- **总是自拉起自己的服务**：用内置运行时**自己拉起** `dsh web`（默认 3080，被占用自动换空闲端口），就绪后装进原生窗口。**从不复用**别的实例——dsh ≥ 0.1.2 的 `/api` 只认「由本进程 launch token 换来的 cookie」，复用别人的实例拿不到 token，会让所有原生 RPC（wiki 生成 / 任务面板 / 会话目录）401 静默失败；同 `DSH_HOME` 下数据本就共享，自拉起不丢任何东西；
 - **退出只清自己的**：Cmd+Q、关窗口、`kill`（SIGTERM/SIGINT/SIGHUP，含注销/关机）都会触发清理，关掉**自己拉起的**服务（优雅退出，3 秒内未退出则 SIGKILL），绝不干扰外部实例；
 - **dsh 可升级（含自动升级）**：设置菜单「检查并升级 dsh…」(`⌘U`) 为**分步升级**——检测到「当前 vA → 可升 vB」→ 确认 → 后台把 vB 预热进缓存（可取消）→ **再次确认**才原地安装 + 重启；升级前整树备份、失败自动回滚；「自动升级 dsh」默认开启，每次启动最多检查一次（24h 节流），**不阻塞启动**（后台检测下载、下载完成后弹窗请用户确认）；
 - **中/英界面**：设置 →「语言」可选「系统 / 中文 / English」（默认跟随系统），可记忆；`DSH_LANG=zh|en` 强制指定；切换联动刷新 dsh web 页面语言（会话在服务端不受影响）；
@@ -172,7 +172,7 @@ open "dist/oh-my-dsh-<version>-arm64.dmg"
 | `DSH_NODE_MIRROR` | `https://npmmirror.com/mirrors/node` | Node 下载镜像 |
 | `DSH_NPM_REGISTRY` | `https://registry.npmmirror.com` | npm registry（构建期装 dsh 用） |
 | `DSH_ARCH` | `uname -m` | 目标架构：`arm64` / `x86_64`（CI 构建 arm64，release 构建 arm64 + x86_64；不再出 universal） |
-| `DSH_DEV_BUILD` | `0` | `1` 打包**开发版**（Info.plist 写 `DSHDevBuild=1`）：独立 bundle id `com.ohmydsh.app.dev`（独立 UserDefaults 域）；运行时**自拉起独立 dsh 实例**（3280 被占则自动换空闲端口）、使用**独立 `DSH_HOME`（默认 `~/.oh-my-dsh-dev`；旧开发版 `~/.dsh-dev` 首次启动自动迁入）**、CEF CDP / Browser API 端口错开（9333→9433、3281→4081），可与已安装正式版并存测试（均尊重显式 `DSH_HOME` / `DSH_CDP_PORT` / `DSH_BROWSER_PORT` 覆盖） |
+| `DSH_DEV_BUILD` | `0` | `1` 打包**开发版**（Info.plist 写 `DSHDevBuild=1`）：独立 bundle id `com.ohmydsh.app.dev`（独立 UserDefaults 域）；运行时**自拉起独立 dsh 实例**（3080 被占则自动换空闲端口）、使用**独立 `DSH_HOME`（默认 `~/.oh-my-dsh-dev`；旧开发版 `~/.dsh-dev` 首次启动自动迁入）**、CEF CDP / Browser API 端口错开（9333→9433、3081→4081），可与已安装正式版并存测试（均尊重显式 `DSH_HOME` / `DSH_CDP_PORT` / `DSH_BROWSER_PORT` 覆盖） |
 | `DSH_CEF_VERSION` | build-cef.sh pin 的版本 | 浏览器面板的 CEF/Chromium 版本（如 `150.0.18+gdb11278+chromium-150.0.7871.213`） |
 
 构建缓存：Node tarball、npm 缓存、已构建的运行时与 CEF 产物存放在 `.cache/`（按架构分目录，不随 `.build/` 清除）；
@@ -240,12 +240,12 @@ dsh 升级会**把会话日志换成新世代**（0.1.5 起新建会话写 `sess
 | `DSH_NODE` | 直接指定 `node` 可执行文件路径（优先于内置运行时） |
 | `DSH_NODE_MIN` | 系统 node 候选的最低版本门槛（默认 `22.0.0`） |
 | `DSH_HOME` | 传给 `dsh web` 的 `DSH_HOME`（默认 `~/.oh-my-dsh`，与官方 `dsh` 的 `~/.dsh` 隔离；首次启动由 `$DSH_HOME/oh-my-dsh/home-migration.json` 标记决定迁移一次（仅当旧 `~/.dsh` 里确实有 `oh-my-dsh/` 等壳层痕迹才整目录迁入；只用过官方 dsh 的旧目录不迁）；显式设置时完全尊重、不自动迁移） |
-| `DSH_NATIVE_PORT` | 自拉起时使用的端口（默认 3280，被占用则自动换空闲端口） |
+| `DSH_NATIVE_PORT` | 自拉起时使用的端口（默认 3080，被占用则自动换空闲端口） |
 | `DSH_REGISTRY` | 运行期 dsh 检查/升级用的 npm registry（优先于「设置 dsh registry…」与默认国内源） |
 | `DSH_AUTO_UPGRADE=0` | 本次运行关闭自动升级 |
 | `DSH_AUTO_UPGRADE_NOW=1` | 测试钩子：忽略 24h 节流，每次启动都跑一遍自动升级流程 |
 | `DSH_LANG=zh|en` | 强制界面语言（优先于「设置」→「语言」的选择；默认跟随系统） |
-| `DSH_BROWSER_PORT` | 浏览器面板 REST API 端口（默认 3281，占用自动递增；生效端口写 `$DSH_HOME/oh-my-dsh/browser-api.port`） |
+| `DSH_BROWSER_PORT` | 浏览器面板 REST API 端口（默认 3081，占用自动递增；生效端口写 `$DSH_HOME/oh-my-dsh/browser-api.port`） |
 | `DSH_CDP_PORT` | 浏览器面板 CDP 端口（默认 9333） |
 | `DSH_BROWSER_TEST=1` | 启动即打开浏览器面板（QA/调试钩子） |
 | `DSH_REVIEW_TEST=1` | 启动即打开审计面板（QA/调试钩子） |

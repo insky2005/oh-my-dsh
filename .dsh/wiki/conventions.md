@@ -67,7 +67,7 @@ manual: false
 - 浏览器渲染模式（**壳层设置，不是 UserDefaults**）：`$DSH_HOME/oh-my-dsh/shell/config.json` 的 `browserRenderMode`——**默认 `windowed`**（Chromium 原生绘制，判定写作 `!= "osr"`），显式写 `osr` 才走离屏帧回调自绘；1.14.0 把它从 UserDefaults 搬进 config.json 时漏了迁移旧值，导致升级后静默回落到当时损坏的 OSR 路径（面板空白），现已由 `ShellConfig` 启动时一次性迁移（407ccb1）；**结论：把设置从一个存储搬到另一个必须迁移旧值**（只搬本文件尚无取值的键 + 落迁移标记），否则用户显式设过的值会无声失效；
 - `DSH_PREVIEW_DEBUG=1`：预览拦截器探针（`__dshPreviewInstalled`/hit、伪造 `host.openPath` 请求验证）；`DSH_TERMINAL_DEBUG=1`：终端 I/O 字节级日志；
 - `DSH_SESSION_DEBUG=1`：会话跟踪器诊断——日志 dump `window.__dshSessionSeen`（观察到的一元会话请求序列；0.1.7 起含 WebSocket `session/follow` 打开帧）与跟踪器状态（`__dshSessionTracked`/`__dshLastTrackedSession`）；
-- 其他运行期变量（`DSH_CLI`/`DSH_NODE`/`DSH_HOME`/`DSH_NATIVE_PORT`/`DSH_REGISTRY`/`DSH_AUTO_UPGRADE=0`/`DSH_AUTO_UPGRADE_NOW=1`（测试钩子：忽略 24h 节流，每次启动都跑自动升级流程）/`DSH_LANG`/`DSH_BROWSER_PORT`（浏览器 REST API 端口，默认 3281）/`DSH_CDP_PORT`（默认 9333））见 README「环境变量」表。
+- 其他运行期变量（`DSH_CLI`/`DSH_NODE`/`DSH_HOME`/`DSH_NATIVE_PORT`/`DSH_REGISTRY`/`DSH_AUTO_UPGRADE=0`/`DSH_AUTO_UPGRADE_NOW=1`（测试钩子：忽略 24h 节流，每次启动都跑自动升级流程）/`DSH_LANG`/`DSH_BROWSER_PORT`（浏览器 REST API 端口，默认 3081）/`DSH_CDP_PORT`（默认 9333））见 README「环境变量」表。
 
 ## 测试约定
 
@@ -84,7 +84,7 @@ manual: false
 - **skill frontmatter 用合法键**：省略弃用的驼峰键（`modelInvocable`/`userInvocable` 会导致 dsh 忽略该 skill），用 kebab 键 `user-invocable: false` 表「仅 model 可调用」；
 - **skill 命名**：统一「领域词-能力词」双段 kebab（如 `web-dev-tools`/`repo-knowledge`/`task-todo`），符合 dsh 命名约束；**面板流程触发的技能**在 frontmatter 写 `user-invocable: false`，**用户明确要求才用的技能**（如 `task-todo`）保留默认可用户调用；**提示词优先于技能**：任务会话要遵守的规则写在 `TaskPrompts`（可 L10n、可无头单测），不要再让一个技能成为同一件事的第二个（且会过期的）事实来源 —— `issue-resolve` 就是这样退役的；
 - **单实例约束**：App 启动按 bundle id 检测已有实例，有则聚焦并退出——两个副本共用 CEF profile（`~/.oh-my-dsh/oh-my-dsh/browser`）会互相异常终止（「Chromium didn't shut down correctly.」）；
-- **开发版构建（`main.swift` 的 `applyDevIsolation`，`isDevBuild` 为唯一入口）**：`DSH_DEV_BUILD=1`（或 `scripts/local-ci.sh dev`）打包 Info.plist 写 `DSHDevBuild=1` + 独立 bundle id `com.ohmydsh.app.dev`（独立 UserDefaults 域）——运行时① 独立 **dsh 实例**（强制 `DSH_NATIVE_FORCE_SPAWN=1` 不复用外部实例，默认 3280、被占自动取空闲端口）；② 独立 `DSH_HOME` 默认 `~/.oh-my-dsh-dev`（会话/配置/skills/channel 与正式版 `~/.oh-my-dsh` 完全隔离（官方 dsh 的 `~/.dsh` 另算）；用户显式 `DSH_HOME` 尊重覆盖）；③ 端口错开（CEF CDP 9333→9433、Browser API 3281→4081，尊重显式覆盖）；④ CEF profile 统一 `<DSH_HOME>/oh-my-dsh/browser`（开发版即 `~/.oh-my-dsh-dev/oh-my-dsh/browser`；不再有 `browser-dev`）；⑤ 跳过单实例退出。可与已安装正式版并存测试；新增隔离资源在该方法内快速追加。
+- **开发版构建（`main.swift` 的 `applyDevIsolation`，`isDevBuild` 为唯一入口）**：`DSH_DEV_BUILD=1`（或 `scripts/local-ci.sh dev`）打包 Info.plist 写 `DSHDevBuild=1` + 独立 bundle id `com.ohmydsh.app.dev`（独立 UserDefaults 域）——运行时① 独立 **dsh 实例**（强制 `DSH_NATIVE_FORCE_SPAWN=1` 不复用 3080，被占自动取空闲端口）；② 独立 `DSH_HOME` 默认 `~/.oh-my-dsh-dev`（会话/配置/skills/channel 与正式版 `~/.oh-my-dsh` 完全隔离（官方 dsh 的 `~/.dsh` 另算）；用户显式 `DSH_HOME` 尊重覆盖）；③ 端口错开（CEF CDP 9333→9433、Browser API 3081→4081，尊重显式覆盖）；④ CEF profile 统一 `<DSH_HOME>/oh-my-dsh/browser`（开发版即 `~/.oh-my-dsh-dev/oh-my-dsh/browser`；不再有 `browser-dev`）；⑤ 跳过单实例退出。可与已安装正式版并存测试；新增隔离资源在该方法内快速追加。
 
 ## 日志约定
 
