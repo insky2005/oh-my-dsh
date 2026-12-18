@@ -7,7 +7,13 @@ All notable changes to this project are documented in this file. Format follows
 
 ## [Unreleased]
 
-- 暂无（v1.20.0 已发布；开发线已推进到 1.21.0）。
+- 暂无（v1.20.1 已发布；开发线已推进到 1.21.0）。
+
+## [1.20.1] - 2026-12-16
+
+### Fixed
+
+- **内置 `dsh web` 默认改用 3280，避免与官方桌面版（3080）冲突**：壳层始终自拉起内置 `dsh web`，默认端口由 3080 改为 3280，被占用时仍自动换空闲端口；`DSH_NATIVE_PORT` 可显式覆盖。壳层自身的 Browser API 默认端口改为 3281（`DSH_BROWSER_PORT` 可覆盖，开发版仍错开到 4081），技能与端口发现文档同步更新。
 
 ## [1.20.0] - 2026-12-16
 

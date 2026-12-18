@@ -25,8 +25,8 @@ oh-my-dsh 壳层的**需求池面板**（Requirements，⌥⌘I）通过 **local
 ```bash
 PORT="${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/shell-api.port"
 [ -f "$PORT" ] || PORT="${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/browser-api.port"
-[ -f "$PORT" ] || PORT=3081
-PORT="$(cat "$PORT" 2>/dev/null || echo 3081)"
+[ -f "$PORT" ] || PORT=3281
+PORT="$(cat "$PORT" 2>/dev/null || echo 3281)"
 ```
 
 ## API 速查（http://127.0.0.1:$PORT）
