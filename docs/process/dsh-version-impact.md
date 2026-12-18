@@ -105,7 +105,7 @@
 | # | 项 | 说明 | 代码位置 |
 |---|---|---|---|
 | F1 | CEF/Chromium 浏览器面板（CDP 默认 9333，dev 9433） | 自包含，不依赖 dsh | `BrowserPanel/BrowserCDP/CEFShim` |
-| F2 | Browser API HTTP（默认 3081，dev 4081） | 我们自己的服务 | `BrowserAPI.swift` |
+| F2 | Browser API HTTP（默认 3281，dev 4081） | 我们自己的服务 | `BrowserAPI.swift` |
 | F3 | 终端 PTY + ANSI 模拟器 | 自包含（core `ansi.js` 与 Swift 复用同一测试） | `TerminalPanel.swift` |
 | F4 | 项目目录来源优先级：`ProjectDirectory`（跟随 web 会话）→ 磁盘 `workspace.json` → home | 与 C4/D1 联动 | main.swift `resolveProjectDirectory` |
 

@@ -922,7 +922,7 @@ final class IssueRunnerPanelController: NSObject {
         // This env is built as soon as the panel adopts a workspace — which is
         // ~6s BEFORE `dsh web` is up (app.log: "workspace adopted" 00:51:37 vs
         // "dsh web is up on …:64679" 00:51:43). Until then `server.port` is still
-        // the default 3080, so capturing it in a `let` pointed every session RPC
+        // the default 3280, so capturing it in a `let` pointed every session RPC
         // of that runner at a port nothing listens on: EVERY task failed with
         // tasks.errSession while the real server was perfectly reachable (the same
         // session/create answered fine over curl on 64679). The panel only rebuilds
@@ -931,7 +931,7 @@ final class IssueRunnerPanelController: NSObject {
         // `[weak self]` so the env does not retain the panel (the panel owns the
         // runner that owns this closure), and so a provider assigned later still
         // counts — the panel works before the shell has finished wiring itself up.
-        let portOf: () -> Int = { [weak self] in self?.serverPortProvider?() ?? 3080 }
+        let portOf: () -> Int = { [weak self] in self?.serverPortProvider?() ?? 3280 }
         // Per workspace, not per panel: two runners can be alive at once, each with
         // its own remote, token and PR policy.
         let token = repo.flatMap { loadToken(for: $0) }
@@ -1265,7 +1265,7 @@ final class IssueRunnerPanelController: NSObject {
         }
         // ProjectDirectory not resolved yet (early launch): fall back to the
         // registered workspaces, preferring one with a GitHub remote.
-        let port = serverPortProvider?() ?? 3080
+        let port = serverPortProvider?() ?? 3280
         let workspaces = Self.listWorkspacePaths(port: port)
         if let github = workspaces.first(where: { Self.detectGitHubRemote($0) != nil }) {
             adoptWorkspace(github)
