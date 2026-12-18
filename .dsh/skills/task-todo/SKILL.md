@@ -32,10 +32,10 @@ oh-my-dsh 壳层的**任务面板**（Tasks）通过 **localhost REST API** 驱�
 
 ## 端口发现（必做）
 
-API 随 App 启动常驻，默认端口 **3081**，实际端口写在发现文件里：
+API 随 App 启动常驻，默认端口 **3281**，实际端口写在发现文件里：
 
 ```bash
-PORT="$(cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/shell-api.port" 2>/dev/null || cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/browser-api.port" 2>/dev/null || echo 3081)"
+PORT="$(cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/shell-api.port" 2>/dev/null || cat "${DSH_HOME:-$HOME/.oh-my-dsh}/oh-my-dsh/browser-api.port" 2>/dev/null || echo 3281)"
 ```
 
 （首个可用者为准，两者同时存在时是同一个端口。App 没运行时**一个都连不上** —— 那就

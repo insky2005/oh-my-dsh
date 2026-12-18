@@ -44,7 +44,7 @@
 └────────────────────────────────────┴────────────────────────────┘
    ┌── 壳层进程内 ──┐         ┌── 系统 WebKit ──┐
    │ BrowserPanelUI │─WKWebView─▶ (无独立进程)   │
-   │ BrowserAPI     │◀─HTTP─▶ 127.0.0.1:3081    │ (Agent/用户 curl)
+   │ BrowserAPI     │◀─HTTP─▶ 127.0.0.1:3281    │ (Agent/用户 curl)
    └────────────────┘                          └─────────────────┘
 ```
 
@@ -118,7 +118,7 @@
 
 ### 子系统 2：`platforms/macos/src/BrowserAPI.swift`（新增）
 
-POSIX socket 极简 HTTP/1.1 服务（127.0.0.1，默认 **3081**，`DSH_BROWSER_PORT` 覆盖，占用则 3082-3086 递增；生效端口写 `$DSH_HOME/oh-my-dsh/browser-api.port` + 启动日志；App 启动即起）。CORS 头 + OPTIONS 放行。
+POSIX socket 极简 HTTP/1.1 服务（127.0.0.1，默认 **3281**，`DSH_BROWSER_PORT` 覆盖，占用则 3083-3087 递增；生效端口写 `$DSH_HOME/oh-my-dsh/browser-api.port` + 启动日志；App 启动即起）。CORS 头 + OPTIONS 放行。
 
 **可单测的纯模型**：`HTTPRequest.parse(data:)`（请求行/头/Content-Length）、`BrowserURL.normalize(_:)`（补 `https://`、about:blank、非法输入）、`BrowserLogBuffer`、`BrowserAPIRouter`（协议 `BrowserAPIDelegate` 抽象面板，路由 → (status, headers, body)）。
 
@@ -136,7 +136,7 @@ POSIX socket 极简 HTTP/1.1 服务（127.0.0.1，默认 **3081**，`DSH_BROWSER
 | GET `/api/browser/screenshot` | — | PNG 字节（`Content-Type: image/png`；先自动展开面板再 takeSnapshot） |
 | POST `/api/browser/hide` | — | 收起面板 |
 
-无鉴权（127.0.0.1 仅本用户可连，与 dsh web 3080 同信任模型，文档明示 eval 可读页面）。**不提供 `/cdp`**（WKWebView 无 CDP，CEF 方案专属）。
+无鉴权（127.0.0.1 仅本用户可连，与 dsh web 3280 同信任模型，文档明示 eval 可读页面）。**不提供 `/cdp`**（WKWebView 无 CDP，CEF 方案专属）。
 
 ### 子系统 3：main.swift 接线（对照 tasks.md 加面板五步）
 
@@ -152,7 +152,7 @@ POSIX socket 极简 HTTP/1.1 服务（127.0.0.1，默认 **3081**，`DSH_BROWSER
 
 ### 子系统 5：Agent 技能（`web-dev-tools`，App 启动时安装到全局 `$DSH_HOME/skills/web-dev-tools/SKILL.md`）
 
-仿 `issue-resolve` 技能格式（frontmatter: name/description；model 默认可调用，web-dev-tools 同时 user 可调用）：端口发现（读 `~/.dsh/oh-my-dsh/browser-api.port` 或默认 3081）；标准排查工作流：`open` 页面 → 轮询 `status` 直到 `!loading`（带超时）→ 读 `console`/`network`（failedOnly 过滤）→ `eval` 取 DOM/JS 状态 → `screenshot` 存工作区 → 视觉读图 → 汇报；明确可用性前提与安全边界（仅本机、eval 可读页面）。
+仿 `issue-resolve` 技能格式（frontmatter: name/description；model 默认可调用，web-dev-tools 同时 user 可调用）：端口发现（读 `~/.dsh/oh-my-dsh/browser-api.port` 或默认 3281）；标准排查工作流：`open` 页面 → 轮询 `status` 直到 `!loading`（带超时）→ 读 `console`/`network`（failedOnly 过滤）→ `eval` 取 DOM/JS 状态 → `screenshot` 存工作区 → 视觉读图 → 汇报；明确可用性前提与安全边界（仅本机、eval 可读页面）。
 
 ### 子系统 6：测试（新增 `tests/browser-panel/`，仿 wiki-panel 无头模式）
 
@@ -188,7 +188,7 @@ POSIX socket 极简 HTTP/1.1 服务（127.0.0.1，默认 **3081**，`DSH_BROWSER
 1. 采纳用户指示：多标签（同终端）；按计划回退 WKWebView（CEF 环境阻塞，§二）；
 2. WKWebView 的调试能力 = 注入捕获（console/网络，main-frame JS 调用）+ JS 求值 + Safari Web Inspector（`isInspectable`）；**不做**完整 DevTools 面板（WKWebView 无公共 DevTools API）；
 3. 每 tab 独立 WKWebView 与独立 dataStore（cookie 与 dsh web 隔离）；v1 不做 tab 间会话隔离；
-4. Agent 驱动 API 无鉴权、仅 127.0.0.1（与 dsh web 3080 同信任模型）；
+4. Agent 驱动 API 无鉴权、仅 127.0.0.1（与 dsh web 3280 同信任模型）；
 5. API 服务随 App 启动常驻（Agent 可随时驱动）；
 6. 本次不 bump 版本号（开发线 1.11.0）；不改任何 DeepSeek Harness 源码。
 
