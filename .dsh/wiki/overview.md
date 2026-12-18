@@ -69,7 +69,7 @@ platforms/macos/src/SkillsCore.swift      技能模型（frontmatter 读写与�
 platforms/macos/src/SkillSources.swift    技能来源（地址解析、registry 清单与搜索、well-known / GitHub 拉取、安装/移除服务，传输可注入）919 行
 platforms/macos/src/SkillInstaller.swift   内置 Skill 全局安装器（App 启动装到 $DSH_HOME/skills/ + 缺失即装/受管更新/旧名迁移，Foundation-only；技能面板**不改它**，对内置级别只读以保证字节一致）307 行
 platforms/macos/src/BrowserPanel.swift 浏览器面板（多标签 CEF/Chromium，OSR 渲染 + REST API 驱动）约 1123 行
-platforms/macos/src/BrowserAPI.swift   浏览器面板 REST API（127.0.0.1:3081，Agent 驱动 + QA 端点）530 行
+platforms/macos/src/BrowserAPI.swift   浏览器面板 REST API（127.0.0.1:3281，Agent 驱动 + QA 端点）530 行
 platforms/macos/src/BrowserCDP.swift   CDP 客户端（WebSocket：console/网络/求值/截图）303 行
 platforms/macos/src/MakeIcon.swift       App 图标生成器（渲染 → iconset → icns）104 行
 platforms/macos/src/ProjectsCore.swift   项目面板纯模型（项目根解析 / 命名规则 / 目录列举 / 与 dsh 注册表按 canonical 路径合并）217 行
@@ -115,7 +115,7 @@ open "dist/oh-my-dsh.app"     # 或双击
 
 - 运行时**无需**本机安装 Node 或 dsh（自包含）；
 - **数据目录隔离（2026-12-12）**：App 启动的 dsh 默认 `DSH_HOME=~/.oh-my-dsh`（开发版 `~/.oh-my-dsh-dev`），与终端官方 `dsh` 的 `~/.dsh` 隔离；首次启动由 `$DSH_HOME/oh-my-dsh/home-migration.json` 标记决定迁移一次（旧 `~/.dsh` 含 `oh-my-dsh/` 才迁，纯官方目录不迁），生成 `$DSH_HOME/oh-my-dsh/HOME-MIGRATION.md`；设置菜单「还原为官方数据目录…」可迁回（已存在的官方目录先改名备份），「启用独立数据目录…」可切回；显式 `DSH_HOME` 完全尊重。壳层工作数据仍在 `$DSH_HOME/oh-my-dsh/` 下，路径单一事实来源 `ShellPaths.swift` / `shell-paths.js`。
-- 启动**从不复用**已有实例（2026-09-12 起复用分支整体删除：dsh ≥ 0.1.2 的 `/api` 只认本进程 launch token 换来的 cookie，复用别人的实例必然无 token → 原生 RPC 全 401），先回收自己上次残留的实例（`$DSH_HOME/oh-my-dsh/shell/dsh-web.json` 记 pid/port/token，用 token 探活确认真是自己的才杀），再按 node 选择策略（`DSH_NODE` > 系统 node（PATH→nvm current→nvm default→nvm 最新→Homebrew，候选须 ≥ 22.0.0，`DSH_NODE_MIN` 可覆盖）> 内置 node）拉起 `dsh web --port <n>`（3080 被占自动换空闲端口），dsh web 环境合并登录 shell PATH（`loginShellPath()`），系统 node 启动失败自动回退内置 node 重试一次（`DSH_NODE` 显式指定不回退），90 秒超时 + 1s 沉降校验；
+- 启动**从不复用**已有实例（2026-09-12 起复用分支整体删除：dsh ≥ 0.1.2 的 `/api` 只认本进程 launch token 换来的 cookie，复用别人的实例必然无 token → 原生 RPC 全 401），先回收自己上次残留的实例（`$DSH_HOME/oh-my-dsh/shell/dsh-web.json` 记 pid/port/token，用 token 探活确认真是自己的才杀），再按 node 选择策略（`DSH_NODE` > 系统 node（PATH→nvm current→nvm default→nvm 最新→Homebrew，候选须 ≥ 22.0.0，`DSH_NODE_MIN` 可覆盖）> 内置 node）拉起 `dsh web --port <n>`（3280 被占自动换空闲端口），dsh web 环境合并登录 shell PATH（`loginShellPath()`），系统 node 启动失败自动回退内置 node 重试一次（`DSH_NODE` 显式指定不回退），90 秒超时 + 1s 沉降校验；
 - **项目目录跟随当前会话**：壳层注入 `sessionTrackerScript` 监听 dsh web 的会话 RPC（`session.*`；dsh 0.1.7 起会话流走 WebSocket，故同时 hook `WebSocket.prototype.send` 的 `session/follow` 打开帧、从 `SessionAddress` 取 id），用户切换会话/工作区时经 `dshSession` 消息把新的项目目录同步给预览树、终端新会话、wiki 根与任务面板（共享 `ProjectDirectory`；任务面板跟随会话**无条件**刷新——workspacePath 权威、非 GitHub 仓库诚实显示空态，见 [architecture](architecture.md)）；
 - 日志：`~/Library/Logs/oh-my-dsh/app.log`（壳层）、`server.log`（自拉起服务输出）。
 
